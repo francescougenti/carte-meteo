@@ -366,7 +366,8 @@
 
 /* ---------- centralina, webcam, condivisione ---------- */
 .station{display:flex;gap:8px;align-items:flex-start;margin:12px 2px 0;font-size:14.5px;line-height:1.4;color:var(--ink)}
-.st-i{flex:none;margin-top:1px;fill:none;stroke:var(--muted);stroke-width:1.7;stroke-linecap:round}
+.st-i{flex:none;margin-top:1px;fill:none;stroke:var(--muted);stroke-width:1.9;stroke-linecap:round}
+.st-i .f{fill:var(--muted);stroke:none}
 .station a{font-size:13px}
 .cams{margin:16px 0 0;background:var(--panel);border:1px solid var(--rule);border-radius:16px;padding:16px 20px}
 .cam-grid{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
@@ -378,6 +379,21 @@
 .cam-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
 .cam-head h3{margin:0;font-size:17px;line-height:1.25}
 .cam-close{flex:none;border:1px solid var(--rule);background:var(--tint);color:var(--ink);border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}
+.st-dlg{width:min(460px,94vw)}
+.st-dlg-body{padding:0 18px 16px}
+.st-grid{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.stc{display:flex;flex-direction:column;gap:2px;width:100%;height:100%;margin:0;padding:10px 12px 11px;border:1px solid var(--rule);border-radius:12px;background:var(--tint);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.stc:hover{border-color:var(--rule-strong)}
+.stc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.stc-top b{font-size:28px;line-height:1.05;font-variation-settings:"wdth" 75}
+.stc-top .st-i{width:22px;height:22px}
+.stc-name{font-size:14px;font-weight:600;line-height:1.25;margin-top:2px}
+.stc-meta{font-size:12.5px;color:var(--muted)}
+.sd-where{margin:0;font-size:13.5px;color:var(--muted);line-height:1.4}
+.sd-body{display:flex;align-items:flex-start;gap:8px 22px;flex-wrap:wrap;margin:8px 0 0}
+.sd-t{font-size:46px;line-height:1;font-variation-settings:"wdth" 72}
+.sd-body .facts{margin:0;display:grid;grid-template-columns:1fr;gap:6px}
+.sd-src{margin:12px 0 0;font-size:12.5px;color:var(--muted);line-height:1.45}
 .cam-frame{position:relative;width:100%;aspect-ratio:16/10;background:#000}
 .cam-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 @media (max-width:560px){.cam-frame{aspect-ratio:4/5}}
@@ -428,5 +444,25 @@
 .r-st{margin:12px 0 0}
 .r-st label{font-weight:600;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .r-st input{width:18px;height:18px;accent-color:var(--alta)}
-.r-st-legend{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 4px;margin-left:12px;font-size:12px;color:var(--muted)}
-.r-st-legend i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid var(--ink);margin-left:6px}
+.st-mk{--s:24px;width:var(--s)!important;height:var(--s)!important;margin:calc(var(--s) / -2) 0 0 calc(var(--s) / -2)!important;border-radius:50%;background:var(--panel);border:1.5px solid var(--ink);box-shadow:0 1px 3px var(--shadow);display:grid;place-items:center;cursor:pointer}
+.st-mk svg{width:76%;height:76%;fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.st-mk .f{fill:var(--ink);stroke:none}
+.st-mk:hover{border-color:var(--alta)}
+.st-mk:hover svg{stroke:var(--alta)}
+.st-mk:hover .f{fill:var(--alta)}
+.st-z-lo .st-mk{--s:9px;border-width:1.5px}
+.st-z-lo .st-mk svg{display:none}
+.st-z-7 .st-mk{--s:16px}
+.st-z-7 .st-mk svg{width:84%;height:84%;stroke-width:2.6}
+.st-z-8 .st-mk{--s:21px}
+.st-pop .leaflet-popup-content-wrapper,.st-pop .leaflet-popup-tip{background:var(--panel);color:var(--ink)}
+.st-pop .leaflet-popup-content{margin:12px 14px 12px 14px;width:auto!important;min-width:240px;max-width:290px;font:inherit}
+.st-pop h3{margin:0 18px 2px 0;font-size:16px;line-height:1.25}
+.st-pop .sd-where{font-size:12.5px}
+.st-pop .sd-body{display:block;margin-top:4px}
+.st-pop .sd-t{display:block;font-size:36px;margin-bottom:6px}
+.st-pop .sd-body .facts{grid-template-columns:1fr 1fr;gap:6px 14px}
+.st-pop .facts dt{font-size:12px}
+.st-pop .facts dd{font-size:14px}
+.st-pop .sd-src{margin-top:8px;font-size:11.5px}
+.st-pop a.leaflet-popup-close-button{color:var(--muted)}

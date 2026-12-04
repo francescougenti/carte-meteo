@@ -65,8 +65,7 @@ function page(place) {
       <span>debole</span><i></i><span>molto forte</span>
     </div>
     <div class="r-st" id="rStBox" hidden>
-      <label><input type="checkbox" id="rSt"> Centraline: temperatura adesso</label>
-      <span class="r-st-legend" aria-hidden="true">${TSCALE.map(([v, c]) => `<i style="background:${c}"></i>${v}°`).join(" ")}</span>
+      <label><input type="checkbox" id="rSt"> Centraline meteo sulla mappa</label>
       <p class="r-src" id="rStNote"></p>
     </div>
     <p class="r-src">Intensità della pioggia al suolo stimata dalla rete radar nazionale, un'immagine ogni 5 minuti.
@@ -74,11 +73,23 @@ function page(place) {
       Il radar può vedere echi che non sono pioggia, soprattutto vicino ai monti.</p>
   </section>`;
 }
-// scala della temperatura per i pallini delle centraline
-const TSCALE = [[-5, "#3B4CC0"], [0, "#6788EE"], [5, "#9ABBFF"], [10, "#C9D7F0"], [15, "#EDD1C2"], [20, "#F7A889"], [25, "#E26952"], [30, "#B40426"]];
-const tColor = (t) => { let c = TSCALE[0][1]; for (const [v, col] of TSCALE) if (t >= v) c = col; return c; };
 const PLAY = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2v12l10-6z"/></svg>`;
 const PAUSE = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 2h3v12h-3zM9.5 2h3v12h-3z"/></svg>`;
+
+// distanza in km tra due punti
+function kmTo(a, b) {
+  const r = Math.PI / 180, la = (b.lat - a.lat) * r, lo = (b.lon - a.lon) * r;
+  const h = Math.sin(la / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(lo / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+// lontano le centraline sono puntini, da vicino il simbolo intero
+function stationZoom() {
+  if (!R.map) return;
+  const z = R.map.getZoom(), el = R.map.getContainer();
+  el.classList.toggle("st-z-lo", z <= 6);
+  el.classList.toggle("st-z-7", z === 7);
+  el.classList.toggle("st-z-8", z === 8);
+}
 
 function baseLayers() {
   const style = dark() ? "dark" : "light";
@@ -150,6 +161,7 @@ window.Radar = {
     const lp = R.map.createPane("labels");
     lp.style.zIndex = 450; lp.style.pointerEvents = "none";
     R.map.createPane("stations").style.zIndex = 460;
+    R.map.on("zoomend", stationZoom);
     if (place && place.lat != null) R.map.setView([place.lat, place.lon], 8);
     else R.map.fitBounds(ITALY);
     baseLayers();
@@ -169,9 +181,10 @@ window.Radar = {
       R.stData = d;
       const box = root.querySelector("#rStBox");
       box.hidden = false;
-      root.querySelector("#rStNote").innerHTML = `${d.stazioni.length} centraline <a href="https://www.meteonetwork.it/" target="_blank" rel="noopener">MeteoNetwork</a> valide su ${d.controlli?.con_temperatura ?? d.controlli?.ricevute ?? "?"} che misurano la temperatura: le altre sono state scartate dai controlli (guasti, sensori bloccati, misure vecchie o sempre diverse dalle vicine).`;
+      root.querySelector("#rStNote").textContent = `Tocca una centralina per vedere i suoi dati. Sono le ${d.stazioni.length} centraline MeteoNetwork che hanno passato i controlli dell'ultima ora: quelle guaste o con misure vecchie non compaiono.`;
       const cb = root.querySelector("#rSt");
-      try { cb.checked = localStorage.getItem("ventaglio.radarCentraline") === "1"; } catch (e) { /* niente */ }
+      cb.checked = true;  // accese, salvo che le abbia spente chi guarda
+      try { cb.checked = localStorage.getItem("ventaglio.radarCentraline") !== "0"; } catch (e) { /* niente */ }
       if (cb.checked) window.Radar.stations(true);
       cb.addEventListener("change", () => {
         try { localStorage.setItem("ventaglio.radarCentraline", cb.checked ? "1" : "0"); } catch (e) { /* niente */ }
@@ -187,18 +200,22 @@ window.Radar = {
     const d = R.stData;
     if (!d) return;
     const F = Object.fromEntries(d.campi.map((k, i) => [k, i]));
-    const renderer = L.canvas({ padding: 0.3, pane: "stations" });
+    // il simbolo della centralina, senza colori né numeri: i dati si leggono toccandola
+    const icon = L.divIcon({ className: "st-mk", iconSize: null, html: `<svg viewBox="0 0 24 24" aria-hidden="true">${window.Citta.stationPath}</svg>` });
     R.stLayer = L.layerGroup();
+    const place = R.place;
     for (const r of d.stazioni) {
-      const t = r[F.t];
-      if (t == null) continue;
-      const rain = r[F.pioggia_oggi];
-      L.circleMarker([r[F.lat], r[F.lon]], { renderer, radius: 5.5, weight: 1, color: "#13283D", fillColor: tColor(t), fillOpacity: 0.95, pane: "stations" })
-        .bindTooltip(`<b>${esc(r[F.nome])}</b><br>${t.toFixed(1).replace(".", ",")}°${rain != null ? `, pioggia oggi ${String(rain).replace(".", ",")} mm` : ""}<br>alle ${fTime.format(new Date(r[F.ora].replace("Z", ":00Z")))}`,
-          { direction: "top", className: "r-tip" })
-        .addTo(R.stLayer);
+      if (r[F.t] == null) continue;
+      const s = Object.fromEntries(Object.entries(F).map(([k, i]) => [k, r[i]]));
+      const m = L.marker([s.lat, s.lon], { icon, pane: "stations", title: s.nome, alt: `Centralina ${s.nome}`, keyboard: true, riseOnHover: true });
+      m.bindPopup(() => {
+        const dist = place && place.lat != null ? kmTo(place, s) : null;
+        return `<h3>${esc(s.nome)}</h3>${window.Citta.stationDetail(s, dist, dist != null && dist < 60 ? place.nome : "")}`;
+      }, { className: "st-pop", maxWidth: 300, autoPanPadding: [16, 16] });
+      m.addTo(R.stLayer);
     }
     R.stLayer.addTo(R.map);
+    stationZoom();
   },
   close() {
     clearTimeout(R.timer); R.timer = null;

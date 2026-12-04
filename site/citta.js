@@ -389,7 +389,60 @@ function stationsList(near) {
     <a href="https://www.meteonetwork.it/" target="_blank" rel="noopener">MeteoNetwork</a>: ${near.map(({ s, d }) => `${esc(s.nome)} (${d < 1 ? "meno di 1 km" : num(d) + " km"})`).join(", ")}.
     Controllate ogni ora: guasti, sensori bloccati e centraline sempre diverse dalle vicine non vengono usate.</p>`;
 }
-const STATION = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="st-i"><path d="M12 3v18M8 21h8M12 6h6M12 10h4"/><circle cx="12" cy="3.5" r="1.2"/></svg>`;
+// simbolo della centralina: anemometro a coppette in cima al palo e capannina del termometro
+const STATION_PATH = `<path d="M12 6v14.5M8 20.5h8M5 6h14"/><circle class="f" cx="4.8" cy="6" r="2.3"/><circle class="f" cx="19.2" cy="6" r="2.3"/><rect class="f" x="8.3" y="10.3" width="7.4" height="5.8" rx="1.3"/>`;
+const STATION = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="st-i">${STATION_PATH}</svg>`;
+
+// ---------- scheda di una centralina: nella pagina del comune e toccandola sul radar ----------
+function stationDetail(s, dist, from) {
+  const when = s.ora ? new Date(s.ora.replace("Z", ":00Z")) : null;
+  let where = [dist == null ? "" : `a ${dist < 1 ? "meno di 1 km" : `${num(dist)} km`}${from ? ` da ${from}` : ""}`,
+    s.quota == null ? "" : `${num(s.quota)} m di quota`].filter(Boolean).join(", ");
+  where = where.charAt(0).toUpperCase() + where.slice(1);
+  const rows = [];
+  if (s.tmin != null && s.tmax != null) rows.push(["Oggi finora", `minima ${dec1(s.tmin)}°, massima ${dec1(s.tmax)}°`]);
+  if (s.umidita != null) rows.push(["Umidità", `${num(s.umidita)}%`]);
+  if (s.pioggia_oggi != null) rows.push(["Pioggia di oggi", `${mmText(s.pioggia_oggi)}${s.intensita > 0.05 ? `, adesso ${dec1(s.intensita)} mm/h` : ""}`]);
+  if (s.vento != null) {
+    const calm = s.vento < 2 && !(s.raffica > 5);
+    rows.push(["Vento", calm ? "calmo" : `${num(s.vento)} km/h${s.vento >= 2 && s.dir != null ? ` ${fromDir(s.dir)}` : ""}${s.raffica > s.vento ? `, raffiche ${num(s.raffica)} km/h` : ""}`]);
+  }
+  const ok = s.affidabilita == null ? "" : s.affidabilita >= 99 ? "Ha passato i controlli in tutte le ultime ore."
+    : `Ha passato i controlli nel ${num(s.affidabilita)}% delle ultime ore.`;
+  return `<div class="sd">
+    <p class="sd-where">${esc(where)}${when ? `${where ? ". " : ""}Misura delle ${esc(fClock.format(when))}` : ""}</p>
+    <div class="sd-body"><b class="sd-t">${dec1(s.t)}°</b>
+      <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>
+    <p class="sd-src">${ok ? `${esc(ok)} ` : ""}Rete di centraline MeteoNetwork, controllata ogni ora da Ventaglio.</p>
+  </div>`;
+}
+/** Le 4 centraline valide più vicine al comune (entro 15 km), da guardare una per una come le webcam. */
+function stationsBlock(data) {
+  if (!C.st || data.lat == null) return "";
+  const near = C.st.filter((s) => s.t != null).map((s) => ({ s, d: km(data, s) })).filter(({ d }) => d <= 15)
+    .sort((a, b) => a.d - b.d).slice(0, 4);
+  if (!near.length) return "";
+  const items = near.map(({ s, d }) => `<li><button type="button" class="stc" data-code="${esc(s.codice)}" data-d="${d.toFixed(2)}">
+      <span class="stc-top">${STATION}<b>${dec1(s.t)}°</b></span>
+      <span class="stc-name">${esc(s.nome)}</span>
+      <span class="stc-meta">${d < 1 ? "meno di 1 km" : `${num(d)} km`}${s.quota != null ? `, ${num(s.quota)} m` : ""}</span>
+    </button></li>`).join("");
+  return `<section class="cams stations"><div class="h-head"><h3>Centraline vicine</h3><span class="sun">Tocca una centralina per vedere tutti i dati</span></div><ul class="st-grid">${items}</ul></section>`;
+}
+function openStation(s, dist, from) {
+  let dlg = document.querySelector("dialog.st-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.className = "cam-dlg st-dlg";
+    dlg.innerHTML = `<div class="cam-head"><h3></h3><button type="button" class="cam-close">Chiudi</button></div><div class="st-dlg-body"></div>`;
+    document.body.appendChild(dlg);
+    dlg.querySelector(".cam-close").addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  }
+  dlg.querySelector("h3").textContent = s.nome;
+  dlg.querySelector(".st-dlg-body").innerHTML = stationDetail(s, dist, from);
+  dlg.showModal();
+}
 
 // ---------- webcam di Windy ----------
 async function webcams(data) {
@@ -1093,6 +1146,7 @@ function cityPage(data) {
     ${changesBlock(note)}
     ${fanChart(data, today)}
     <div id="detail">${detail(data, today)}</div>
+    ${stationsBlock(data)}
     <div id="cams"></div>
     <p class="motto-foot">${fan("deciso", 22)} ${MOTTO}</p>
   </section>`;
@@ -1389,6 +1443,10 @@ function wireCity(root) {
   });
   const sh = root.querySelector("#share");
   if (sh) sh.addEventListener("click", () => shareCard(C.data).catch(() => {}));
+  root.querySelectorAll("button.stc").forEach((b) => b.addEventListener("click", () => {
+    const s = (C.st || []).find((x) => x.codice === b.dataset.code);
+    if (s) openStation(s, +b.dataset.d, C.data?.nome);
+  }));
   const ok = root.querySelector("#introOk");
   if (ok) ok.addEventListener("click", () => { store("spiegato", true); root.querySelector("#intro").remove(); });
   wireDetail(root);
@@ -1398,6 +1456,8 @@ function wireCity(root) {
 window.addEventListener("resize", () => { if (C.root && C.data && !C.root.hidden) drawBands(C.root, C.data); });
 
 window.Citta = {
+  /** Per il radar: la scheda di una centralina e il suo simbolo. */
+  stationDetail, stationPath: STATION_PATH,
   /** go(id): cambia città aggiornando l'indirizzo (la fornisce la pagina principale). */
   init(root, go) { C.root = root; C.go = go; },
   async home() {
