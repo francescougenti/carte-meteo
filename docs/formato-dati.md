@@ -52,6 +52,7 @@ Previsione completa di un luogo.
 | Campo | Contenuto |
 |---|---|
 | `id`, `nome`, `altro`, `provincia`, `sigla`, `regione`, `lat`, `lon`, `alt` | il luogo (`altro`: nome nell'altra lingua, per esempio Bozen) |
+| `capoluogo` | `true` per i capoluoghi di provincia, `false` per le altre località calcolate nel loro punto (Ostuni) |
 | `mare_km` | distanza del centro dalla costa in km, solo se entro 12 km (comuni "sul mare") |
 | `aggiornato` | quando è stata calcolata questa previsione |
 | `corse` | corsa usata per ogni modello |
@@ -71,7 +72,7 @@ Ogni elemento di `giorni`:
 | `pioggia.mm` | pioggia prevista dai modelli (media pesata) |
 | `pioggia.membri` | pioggia di ogni scenario, per ensemble (`ecmwf-ens`: 50, `gefs`: 31) |
 | `nubi` | copertura nuvolosa nelle ore di luce (%) |
-| `codice` | icona del giorno: `sereno`, `poco-nuvoloso`, `nuvoloso`, `coperto`, `rovesci`, `pioggia`, `pioggia-forte`, `temporale`, `neve`, `pioggia-neve` |
+| `codice` | icona del giorno: `sereno`, `poco-nuvoloso`, `nuvoloso`, `coperto`, `rovesci`, `rovesci-neve` (possibili nevicate: come `rovesci`, ma sopra la quota neve), `pioggia`, `pioggia-forte`, `temporale`, `neve`, `pioggia-neve` |
 | `neve.quota` | quota indicativa della neve (zero termico meno 300 m); `neve.suolo`: neve al suolo in cm |
 | `vento` | `kmh` vento medio massimo, `raffiche`, `dir` direzione di provenienza in gradi, `nome` (Tramontana, Grecale, Levante, Scirocco, Ostro, Libeccio, Ponente, Maestrale) |
 | `fasce` | quattro fasce di 6 ore (notte, mattina, pomeriggio, sera, in ore UTC 0–6, 6–12, 12–18, 18–24), ognuna con `t`, `mm`, `p`, `codice`; `null` se la fascia è già passata |

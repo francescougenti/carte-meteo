@@ -9,7 +9,7 @@ const MODELS = { ecmwf: "ECMWF IFS", aifs: "ECMWF AIFS (intelligenza artificiale
 const LABEL = {
   sereno: "Sereno", "poco-nuvoloso": "Poco nuvoloso", nuvoloso: "Nuvoloso", coperto: "Coperto",
   rovesci: "Possibili piogge", pioggia: "Pioggia", "pioggia-forte": "Pioggia forte", temporale: "Temporali",
-  neve: "Neve", "pioggia-neve": "Pioggia e neve",
+  neve: "Neve", "pioggia-neve": "Pioggia e neve", "rovesci-neve": "Possibili nevicate",
 };
 const STATE = { deciso: "Ventaglio chiuso", quasi: "Ventaglio socchiuso", aperto: "Ventaglio aperto" };
 const SURE = { deciso: "previsione sicura", quasi: "abbastanza sicura", aperto: "ancora incerta" };
@@ -23,11 +23,11 @@ const WINDY_KEY = "SOFuYqgtnpckeOpwCryAEGrLkQm1F6I3";
 const FASCE = ["Notte", "Mattina", "Pomeriggio", "Sera"];
 
 const C = { index: null, comuni: null, data: null, day: 0, root: null, go: null, loading: null, alerts: null, more: false };
-const ARTICLE = { Tramontana: "la", Grecale: "il", Levante: "il", Scirocco: "lo", Ostro: "l'", Libeccio: "il", Ponente: "il", Maestrale: "il" };
 const CARD = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
 const ORIGIN = ["dal Nord Europa", "dai Balcani", "dall'Europa dell'Est", "dal Mediterraneo orientale", "dall'Africa",
   "dal Nord Africa e dalla Spagna", "dall'Atlantico", "dal Nord Atlantico"];
 const RAINY = ["pioggia", "pioggia-forte", "neve", "pioggia-neve"];
+const SNOWY = ["neve", "pioggia-neve", "rovesci-neve"];
 
 // ---------- piccoli aiuti ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -99,6 +99,7 @@ function icon(code, size = 28, night = false) {
     nuvoloso: CLOUD(-2.8, -3.2, 0.78, "i-cloud i-back") + CLOUD(1.2, 0.6, 0.9),
     coperto: CLOUD(-2.8, -3.2, 0.78, "i-cloud i-back") + CLOUD(1.2, 0.6, 0.9, "i-cloud i-dark"),
     rovesci: (night ? MOON(8.5, 6.5) : SUN(8.6, 6.8, 3.2)) + CLOUD(2, lift + 0.6, 0.86) + DROPS(2),
+    "rovesci-neve": (night ? MOON(8.5, 6.5) : SUN(8.6, 6.8, 3.2)) + CLOUD(2, lift + 0.6, 0.86) + FLAKES([10, 15.4]),
     pioggia: CLOUD(0, lift) + DROPS(3),
     "pioggia-forte": CLOUD(0, lift, 1, "i-cloud i-dark") + DROPS(4, true),
     temporale: CLOUD(0, lift, 1, "i-cloud i-dark") + `<path d="M12.6 16.2 10 20.4h2.6l-1.2 3.4 3.6-4.9h-2.6l1.4-2.7z" class="i-bolt"/>`,
@@ -129,24 +130,30 @@ function fan(state, size = 18) {
   return `<svg class="fan fan-${state}" viewBox="-3 3 30 19" width="${size}" height="${f((size * 19) / 30)}" aria-hidden="true">${pleats}<path d="${arc}" class="fan-arc"/><path d="${ribsD}" class="fan-rib"/><circle cx="${cx}" cy="${cy}" r="1.8" class="fan-pin"/></svg>`;
 }
 
-// ---------- testi ----------
+// ---------- vento ----------
+const ROSE = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+/** Da dove viene il vento, con le lettere: N, NE, E, SE, S, SO, O, NO. */
+const windFrom = (deg) => (deg == null ? "" : ROSE[Math.round(((deg % 360) + 360) % 360 / 45) % 8]);
+/** Piccola bussola: la freccia va dove soffia il vento (come nell'ora per ora), la tacca in alto è il nord. */
+const COMPASS = (deg) => deg == null ? "" : `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="compass">
+  <circle cx="12" cy="12" r="10" class="cp-ring"/><path d="M12 1.2v3.2" class="cp-n"/>
+  <path d="M12 5.5 16 17 12 14.6 8 17z" class="cp-arr" transform="rotate(${Math.round(deg + 180)} 12 12)"/></svg>`;
+/** "NO 26 km/h, raffiche fino a 45" (con "forte" davanti quando lo è). */
 function windText(v) {
   if (!v || v.kmh == null) return "";
-  const k = v.kmh;
-  const force = k >= 62 ? "molto forte" : k >= 39 ? "forte" : k >= 20 ? "moderato" : "";
-  const parts = [];
-  if (force) parts.push(`vento di ${v.nome} ${force}`);
-  if (v.raffiche != null && v.raffiche >= 55) parts.push(`raffiche fino a ${num(Math.round(v.raffiche / 5) * 5)} km/h`);
-  return parts.join(", ");
+  const force = v.kmh >= 62 ? "Molto forte, " : v.kmh >= 39 ? "Forte, " : "";
+  return `${force}${windFrom(v.dir)} ${num(v.kmh)} km/h${v.raffiche >= 40 ? `, raffiche fino a ${num(Math.round(v.raffiche / 5) * 5)}` : ""}`.trim();
 }
+
+// ---------- testi ----------
 function daySentence(d) {
-  const parts = [LABEL[d.codice] || "–"];
-  const w = windText(d.vento);
-  if (w) parts.push(w);
+  // "Pioggia", "Neve", "Possibili nevicate"... li dice già la riga della pioggia sotto: qui resta solo il cielo
+  const said = ["pioggia", "rovesci", "neve", "rovesci-neve", "pioggia-neve"].includes(d.codice) && rainText(d, false);
+  const parts = said ? [] : [LABEL[d.codice] || "–"];
   const n = d.neve, r = d.pioggia || {};
-  if (n && r.p >= 30 && snowNear(n, C.data) && !["neve"].includes(d.codice)) parts.push(`neve oltre i ${num(n.quota)} m`);
+  if (n && r.p >= 30 && snowNear(n, C.data) && !["neve", "rovesci-neve"].includes(d.codice)) parts.push(`neve oltre i ${num(n.quota)} m`);
   if (n && n.suolo >= 1) parts.push(`${num(n.suolo)} cm di neve al suolo`);
-  return parts.join(", ") + ".";
+  return parts.length ? cap(parts.join(", ")) + "." : "";
 }
 /** La quota neve interessa solo se la neve arriva vicino al comune: non più di 700 m sopra la sua quota. */
 const snowNear = (n, data) => !!(n && data && data.alt != null && n.quota > data.alt && n.quota - data.alt <= 700);
@@ -163,23 +170,39 @@ function chance(p, many) {
   return w[many ? 1 : 0];
 }
 const mmText = (v) => (v == null ? "" : v < 0.05 ? "0 mm" : v < 9.95 ? `${v.toFixed(1).replace(".", ",").replace(",0", "")} mm` : `${Math.round(v)} mm`);
+/** Neve fresca in cm dai mm d'acqua dei modelli: circa 1 cm per ogni mm (come nel riquadro In montagna). */
+const SNOW_CM = 1;
+const cmNum = (mm) => (mm * SNOW_CM < 1 ? "meno di 1" : `${Math.round(mm * SNOW_CM)}`);
+const cmText = (mm) => (mm == null ? "" : `${mm * SNOW_CM < 1 ? "meno di 1" : `circa ${Math.round(mm * SNOW_CM)}`} cm`);
+/** Neve pura (non mista): la quantità si dice in cm di neve invece che in mm. */
+const snowAmount = (code) => code === "neve" || code === "rovesci-neve";
 const at = (h) => (h % 24 === 0 ? "mezzanotte" : h === 1 ? "l'1" : `le ${h}`);
 /** Le ore di pioggia: "tra le 15 e le 18", "quasi tutto il giorno". */
 function hoursText(wins) {
   if (!wins || !wins.length) return "";
   return wins.map(([a, b]) => (a <= 1 && b >= 23 ? "tutto il giorno" : b - a >= 16 ? "quasi tutto il giorno" : `tra ${at(a)} e ${at(b)}`)).join(" e ");
 }
-function rainNoun(d) {
-  return d.codice === "neve" ? ["Neve", false] : d.codice === "pioggia-neve" ? ["Pioggia e neve", true] : ["Pioggia", false];
+/** Neve, pioggia mista o niente alla quota del comune, dalla quota neve e dalla massima del giorno (come in meteo/citta.py). */
+function snowKind(d, data) {
+  const n = d.neve;
+  if (!n || !data || data.alt == null || (d.max != null && d.max >= 6)) return null;
+  return n.quota <= data.alt + 50 ? "neve" : n.quota <= data.alt + 350 ? "mista" : null;
 }
-/** "Pioggia molto probabile, 6 mm, tra le 15 e le 18" */
+/** Cosa cade: dall'icona del giorno e, nei giorni senza precipitazioni nell'icona, dalla quota neve. */
+function rainNoun(d, data = C.data) {
+  const c = d.codice;
+  const kind = c === "neve" || c === "rovesci-neve" ? "neve" : c === "pioggia-neve" ? "mista"
+    : RAINY.includes(c) || c === "rovesci" || c === "temporale" ? null : snowKind(d, data);
+  return kind === "neve" ? ["Neve", false] : kind === "mista" ? ["Pioggia e neve", true] : ["Pioggia", false];
+}
+/** "Pioggia molto probabile, 6 mm, tra le 15 e le 18"; niente se è improbabile (lo dice già l'icona). */
 function rainText(d, hours = true) {
   const r = d.pioggia || {};
   const p = r.p ?? (r.mm == null ? null : r.mm >= 1 ? 60 : 0);
-  if (p == null) return "";
+  if (p == null || (p < 10 && !(r.mm >= 1))) return "";
   const [noun, many] = rainNoun(d);
   const parts = [`${noun} ${chance(p, many)}`];
-  if (p >= 25 && r.mm >= 0.1) parts.push(mmText(r.mm));
+  if (p >= 25 && r.mm >= 0.1) parts.push(noun === "Neve" ? cmText(r.mm) : mmText(r.mm));
   let wins = d.pioggia_ore;
   if (wins && d.data === romeDate()) {  // oggi contano solo le ore che devono ancora venire
     const now = hourNow();
@@ -198,10 +221,18 @@ function sureText(d, today) {
   else if (u.ricontrolla) t += ` Ricontrolla ${checkWhen(u.ricontrolla, today)}.`;
   return t.trim();
 }
-function stateLine(d, today, size = 34) {
+function stateLine(d, today) {
   const st = d.incertezza?.stato || "quasi";
+  if (st === "deciso") return "";
   const more = sureText(d, today);
-  return `<p class="state s-${st}">${fan(st, size)}<span><b>${STATE[st]}</b>: ${SURE[st]}.${more ? ` <span class="more-t">${esc(more)}</span>` : ""}</span></p>`;
+  const word = st === "aperto" ? "Incerta" : "Abbastanza sicura";
+  return `<p class="state s-${st}"><span><b>${word}</b>${more ? `: <span class="more-t">${esc(more.charAt(0).toLowerCase() + more.slice(1))}</span>` : "."}</span></p>`;
+}
+/** Il ventaglio piccolo in alto a destra nelle schede di oggi e domani (al posto della frase ripetuta). */
+function fanBadge(d) {
+  const st = d.incertezza?.stato || "quasi";
+  const t = `${STATE[st]}: ${SURE[st]}`;
+  return `<span class="n-fan" title="${t}" role="img" aria-label="${t}">${fan(st, 30)}</span>`;
 }
 
 // ---------- mare ----------
@@ -211,7 +242,7 @@ const mText = (v) => `${v.toFixed(1).replace(".", ",")} m`;
 function seaText(m, short) {
   if (!m || m.stato == null) return "";
   const waves = m.max < 0.15 ? "" : m.max - m.min >= 0.3 ? `onde ${mText(m.min).replace(" m", "")}–${mText(m.max)}` : `onde fino a ${mText(m.max)}`;
-  if (short) return `Mare ${DOUGLAS[m.stato]}${waves ? ", " + waves : ""}`;
+  if (short) return `Mare ${DOUGLAS[m.stato]}${m.max < 0.15 ? "" : `, onde ${mText(m.max)}`}`;
   return [DOUGLAS[m.stato], waves, waves ? fromDir(m.dir) : ""].filter(Boolean).join(", ").replace(/, (da )/, " $1");
 }
 const WAVE = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="wave"><path d="M2 9c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></svg>`;
@@ -251,12 +282,13 @@ function mountainBlock(d, data) {
     rows.push(["Zero termico", `${num(n.quota + 300)} m`]);
     if (p >= 25 && mm >= 1) rows.push(["Quota neve", `circa ${num(n.quota)} m`]);
   }
-  const here = ["neve", "pioggia-neve"].includes(d.codice) ? mm * (d.codice === "neve" ? 1 : 0.5) : 0;
+  // con la neve pura i cm a quota del comune sono già nella riga Neve sopra: qui solo per pioggia e neve
+  const here = d.codice === "pioggia-neve" ? mm * 0.5 : 0;
   if (here >= 1) rows.push([`Neve fresca a ${num(data.alt)} m`, `circa ${num(Math.round(here))} cm`]);
   if (n && p >= 25 && mm >= 1 && n.quota <= 2000) rows.push(["Neve fresca a 2.000 m", `circa ${num(Math.max(1, Math.round(mm)))} cm`]);
   if (q) {
     rows.push(["A 1.500 m", `${deg(q.t1500)}`]);
-    if (q.vento != null) rows.push(["Vento in quota", `${num(q.vento)} km/h ${fromDir(q.dir)}`]);
+    if (q.vento != null) rows.push(["Vento in quota", `${windFrom(q.dir)} ${num(q.vento)} km/h`.trim()]);
   }
   const ski = nearSki(data);
   const list = "";
@@ -371,7 +403,7 @@ function measuresBox(data, today) {
   const facts = [];
   if (lo != null && hi != null) facts.push(["Oggi finora", `minima ${dec1(lo)}°, massima ${dec1(hi)}°`]);
   if (rain != null) facts.push(["Pioggia di oggi", mmText(rain)]);
-  if (first.vento != null) facts.push(["Vento", `${num(first.vento)} km/h${first.raffica ? `, raffiche ${num(first.raffica)}` : ""}`]);
+  if (first.vento != null) facts.push(["Vento", `${first.vento >= 2 ? windFrom(first.dir) + " " : ""}${num(first.vento)} km/h${first.raffica ? `, raffiche ${num(first.raffica)}` : ""}`.trim()]);
   if (first.umidita != null) facts.push(["Umidità", `${num(first.umidita)}%`]);
   const d0 = data.giorni[0];
   const fix = d0 && d0.data === today && d0.misure ? d0.misure : null;
@@ -405,7 +437,7 @@ function stationDetail(s, dist, from) {
   if (s.pioggia_oggi != null) rows.push(["Pioggia di oggi", `${mmText(s.pioggia_oggi)}${s.intensita > 0.05 ? `, adesso ${dec1(s.intensita)} mm/h` : ""}`]);
   if (s.vento != null) {
     const calm = s.vento < 2 && !(s.raffica > 5);
-    rows.push(["Vento", calm ? "calmo" : `${num(s.vento)} km/h${s.vento >= 2 && s.dir != null ? ` ${fromDir(s.dir)}` : ""}${s.raffica > s.vento ? `, raffiche ${num(s.raffica)} km/h` : ""}`]);
+    rows.push(["Vento", calm ? "calmo" : `${s.vento >= 2 && s.dir != null ? `${windFrom(s.dir)} ` : ""}${num(s.vento)} km/h${s.raffica > s.vento ? `, raffiche ${num(s.raffica)} km/h` : ""}`]);
   }
   const ok = s.affidabilita == null ? "" : s.affidabilita >= 99 ? "Ha passato i controlli in tutte le ultime ore."
     : `Ha passato i controlli nel ${num(s.affidabilita)}% delle ultime ore.`;
@@ -535,8 +567,9 @@ function changes(prev, cur, today, noSnow) {
     const name = dayName(d.data, today);
     const r = d.pioggia?.p, ro = o.p;
     if (r != null && ro != null && Math.abs(r - ro) >= 25) {
-      const txt = r >= 50 && ro < 50 ? "la pioggia ora è probabile" : r < 50 && ro >= 50 ? "la pioggia è diventata improbabile"
-        : r > ro ? "la pioggia è più probabile" : "la pioggia è meno probabile";
+      const w = `la ${rainNoun(d)[0] === "Neve" ? "neve" : "pioggia"}`;
+      const txt = r >= 50 && ro < 50 ? `${w} ora è probabile` : r < 50 && ro >= 50 ? `${w} è diventata improbabile`
+        : r > ro ? `${w} è più probabile` : `${w} è meno probabile`;
       out.push({ w: Math.abs(r - ro) / 10 + 2, t: `<b>${cap(name)}</b>: ${txt} (${Math.round(r)}%, prima ${Math.round(ro)}%).` });
     }
     for (const [key, lab] of [["max", "massima"], ["min", "minima"]]) {
@@ -545,7 +578,7 @@ function changes(prev, cur, today, noSnow) {
       if (Math.abs(dv) >= 2)
         out.push({ w: Math.abs(dv) / 1.5, t: `<b>${cap(name)}</b>: ${lab} di ${Math.abs(dv)}° ${dv > 0 ? "più alta" : "più bassa"} (${deg(d[key])}, prima ${deg(o[key])}).` });
     }
-    const snowNow = ["neve", "pioggia-neve"].includes(d.codice), snowThen = ["neve", "pioggia-neve"].includes(o.codice);
+    const snowNow = SNOWY.includes(d.codice), snowThen = SNOWY.includes(o.codice);
     if (snowNow !== snowThen && !noSnow) out.push({ w: 4, t: `<b>${cap(name)}</b>: ${snowNow ? "ora è prevista neve" : "la neve non è più prevista"}.` });
   }
   return out.sort((a, b) => b.w - a.w).slice(0, 4).map((x) => x.t);
@@ -599,11 +632,11 @@ function hero(data, today) {
     const now = i === 0 ? nowTemp(d) : null;
     const rain = rainText(d);
     return `<article class="now ${i ? "next" : ""}" data-i="${i}" tabindex="0">
-      <h2>${cap(dayName(d.data, today))}${now != null ? `<span class="t-now">adesso ${deg(now)}</span>` : ""}</h2>
-      <div class="now-main">${icon(d.codice, i ? 54 : 68)}<div class="temps"><span class="t-max" title="Massima">${deg(d.max)}</span><span class="t-min" title="Minima">${deg(d.min)}</span></div></div>
+      <h2><span>${cap(dayName(d.data, today))}${now != null ? ` <span class="t-now">adesso ${deg(now)}</span>` : ""}</span>${fanBadge(d)}</h2>
+      <div class="now-main">${icon(d.codice, 56)}<div class="temps"><span class="t-max" title="Massima">${deg(d.max)}</span>${d.min != null ? `<span class="t-min" title="Minima">${deg(d.min)}</span>` : ""}</div></div>
       ${rain ? `<p class="rain-l${(d.pioggia?.p ?? 0) >= 50 ? " wet" : ""}">${DROP}<span>${esc(rain)}</span></p>` : ""}
       ${d.mare && data.mare_km != null ? `<p class="sea-l">${WAVE}<span>${esc(seaText(d.mare, true))}</span></p>` : ""}
-      ${stateLine(d, today, i ? 30 : 38)}
+      ${stateLine(d, today)}
     </article>`;
   }).join("");
   return `<div class="now-row">${blocks}</div>`;
@@ -614,8 +647,7 @@ const TRI = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" 
 function changesBlock(note) {
   if (!note) return "";
   if (note.same) return "";
-  if (!note.items.length)
-    return `<p class="changes-none">${esc(note.title)}: niente di importante è cambiato nella previsione.</p>`;
+  if (!note.items.length) return "";  // niente di importante è cambiato: non serve dirlo
   return `<section class="changes" aria-live="polite"><h2>${esc(note.title)}</h2><ul>${note.items.map((t) => `<li>${t}</li>`).join("")}</ul></section>`;
 }
 
@@ -627,14 +659,15 @@ function fanChart(data, today) {
     const sel = i === C.day;
     const al = alertOf(data.id, d.data);
     const showMm = p != null && p >= 25 && mm >= 0.1;
-    const label = `${cap(dayName(d.data, today))}: ${LABEL[d.codice] || ""}, massima ${deg(d.max)}, minima ${deg(d.min)}. ${rainText(d, false)}. ${STATE[st]}: ${SURE[st]}${al ? ". " + cap(al.text) : ""}`;
+    const rt = rainText(d, false);
+    const label = `${cap(dayName(d.data, today))}: ${LABEL[d.codice] || ""}, massima ${deg(d.max)}, minima ${deg(d.min)}. ${rt ? rt + ". " : ""}${STATE[st]}: ${SURE[st]}${al ? ". " + cap(al.text) : ""}`;
     return `<button class="col${sel ? " sel" : ""}${al ? " al-" + al.level : ""}" data-i="${i}" aria-pressed="${sel}" aria-label="${esc(label)}">
       <span class="c-day">${i === 0 ? "Oggi" : cap(fShort.format(dateObj(d.data)).replace(".", ""))}<small>${dateObj(d.data).getUTCDate()}</small></span>
       ${icon(d.codice, 32)}
       <span class="c-max">${deg(d.max)}</span>
       <span class="c-plot"></span>
       <span class="c-min">${deg(d.min)}</span>
-      <span class="c-rain${p != null && p >= 50 ? " wet" : p != null && p >= 25 ? " maybe" : ""}"><i style="height:${p == null ? 0 : Math.max(2, (p / 100) * 24)}px"></i>${showMm ? `<b>${mmText(mm).replace(" mm", "")}</b><small>mm</small>` : ""}</span>
+      <span class="c-rain${p != null && p >= 50 ? " wet" : p != null && p >= 25 ? " maybe" : ""}"><i style="height:${p == null ? 0 : Math.max(2, (p / 100) * 24)}px"></i>${showMm ? (rainNoun(d)[0] === "Neve" ? `<b>${mm * SNOW_CM < 1 ? "&lt;1" : Math.round(mm * SNOW_CM)}</b><small>cm</small>` : `<b>${mmText(mm).replace(" mm", "")}</b><small>mm</small>`) : ""}</span>
       <span class="c-state">${fan(st, 34)}</span>
     </button>`;
   }).join("");
@@ -696,17 +729,13 @@ function chartFor(id, iso) {
 function whyText(r, d, prevName) {
   const dir = r.dir == null ? null : Math.round(((r.dir % 360) + 360) % 360 / 45) % 8;
   const from = dir == null ? "" : ` da ${CARD[dir]}, ${ORIGIN[dir]}`;
-  const w = d.vento || {};
   const fascia = { 6: "di notte", 12: "al mattino", 18: "nel pomeriggio", 0: "la sera" }[new Date(r.ora).getUTCHours()] || "";
   switch (r.tipo) {
     case "freddo": return `Arriva aria più fredda${from}: a 1.500 metri di quota la temperatura scende di ${r.delta} gradi rispetto a ${prevName}.`;
     case "caldo": return `Arriva aria più calda${from}: a 1.500 metri di quota la temperatura sale di ${r.delta} gradi rispetto a ${prevName}.`;
     case "neve": return `Lo zero termico scende intorno ai ${num(r.zero)} m: la neve può arrivare fino a circa ${num(Math.max(r.zero - 300, 0))} m.`;
     case "temporali": return `L'aria è instabile e carica di energia: possibili temporali${r.cape >= 1500 ? ", anche forti" : ""}.`;
-    case "vento": {
-      const art = ARTICLE[w.nome] || "il";
-      return `Soffia ${art}${art.endsWith("'") ? "" : " "}${w.nome || "vento"}${w.raffiche ? `, con raffiche fino a ${num(Math.round(w.raffiche / 5) * 5)} km/h` : ""}.`;
-    }
+    case "vento": return "È una giornata di vento forte: nella carta vedi dove soffia di più.";
     case "bassa": return `Una zona di bassa pressione (${r.hpa} hPa) passa vicino e porta nuvole e piogge.`;
     case "alta": return `L'alta pressione (${r.hpa} hPa) tiene lontane le perturbazioni.`;
     case "pioggia": return `Passa una perturbazione: piove soprattutto ${fascia}.`;
@@ -714,7 +743,7 @@ function whyText(r, d, prevName) {
   }
 }
 function whyBlock(d, prevName) {
-  const list = (d.perche || []).filter((r) => r.tipo !== "neve" || ["neve", "pioggia-neve"].includes(d.codice));
+  const list = (d.perche || []).filter((r) => r.tipo !== "neve" || SNOWY.includes(d.codice));
   if (!list.length) return "";
   const r = list[0];
   const text = whyText(r, d, prevName);
@@ -810,19 +839,19 @@ function hoursBlock(d, today) {
       <span class="h-h">${isNow ? "Ora" : step === 1 ? h : String(h).padStart(2, "0") + ":00"}</span>
       ${icon(code, 30, !!night)}
       <span class="h-t" style="transform:translateY(${(-lift).toFixed(1)}px)">${deg(t)}</span>
-      <span class="h-r" title="${esc(mmText(mm))}"><i style="height:${Math.min(22, rate >= 0.1 ? 3 + (rate / 4) * 19 : 0).toFixed(1)}px"></i><small>${mm >= 0.1 ? mmText(mm).replace(" mm", "") : ""}</small></span>
+      <span class="h-r" title="${esc(code === "neve" ? `${dec1((mm || 0) * SNOW_CM)} cm di neve` : mmText(mm))}"><i style="height:${Math.min(22, rate >= 0.1 ? 3 + (rate / 4) * 19 : 0).toFixed(1)}px"></i><small>${mm >= 0.1 ? (code === "neve" ? dec1(mm * SNOW_CM) : mmText(mm).replace(" mm", "")) : ""}</small></span>
       ${wind}${waves ? `<span class="h-s" title="Onde ${swh == null ? "–" : mText(swh)}">${swh == null ? "" : swh.toFixed(1).replace(".", ",")}</span>` : ""}
     </li>`;
   }).join("");
   const sun = d.alba ? `<span class="sun">Alba ${d.alba.replace(/^0/, "")}, tramonto ${d.tramonto.replace(/^0/, "")}</span>` : "";
   return `<div class="hours"><div class="h-head"><h3>${step === 1 ? "Ora per ora" : "Ogni 3 ore"}</h3>${sun}</div>
     <ol class="h-strip${waves ? " sea" : ""}" aria-label="${step === 1 ? "Previsione ora per ora" : "Previsione ogni 3 ore"}">${cells}</ol>
-    <p class="h-note">Millimetri di pioggia ${step === 1 ? "nell'ora" : "nelle 3 ore"}, vento in km/h${waves ? ", onde in metri" : ""}.</p></div>`;
+    <p class="h-note">${rows.some((r) => r[6] === "neve" && r[2] >= 0.1) ? "Neve in cm e pioggia in mm" : "Millimetri di pioggia"} ${step === 1 ? "nell'ora" : "nelle 3 ore"}, vento in km/h${waves ? ", onde in metri" : ""}.</p></div>`;
 }
 function fasceBlock(d) {
   const fasce = (d.fasce || []).map((f, k) => f ? `<li>${icon(f.codice, 30, k === 0 || k === 3)}
       <span class="f-name">${FASCE[k]}</span><span class="f-t">${deg(f.t)}</span>
-      <span class="f-p${f.p != null && f.p >= 50 ? " wet" : ""}">${f.p == null ? "" : f.mm >= 0.1 && f.p >= 25 ? mmText(f.mm) : ""}</span></li>` : "").join("");
+      <span class="f-p${f.p != null && f.p >= 50 ? " wet" : ""}">${f.p == null ? "" : f.mm >= 0.1 && f.p >= 25 ? (snowAmount(f.codice) ? cmText(f.mm).replace("circa ", "") : mmText(f.mm)) : ""}</span></li>` : "").join("");
   if (!fasce) return "";
   return `<div class="hours"><div class="h-head"><h3>Durante il giorno</h3>${d.alba ? `<span class="sun">Alba ${d.alba.replace(/^0/, "")}, tramonto ${d.tramonto.replace(/^0/, "")}</span>` : ""}</div>
     <ul class="fasce" aria-label="Fasce della giornata">${fasce}</ul>
@@ -833,11 +862,11 @@ function facts(d, data) {
   const r = rainText(d), [noun] = rainNoun(d);
   if (r) out.push([noun, r.slice(noun.length + 1)]);
   const v = d.vento;
-  if (v && v.kmh != null) out.push(["Vento", `${v.nome}, ${num(v.kmh)} km/h${v.raffiche >= 40 ? `, raffiche fino a ${num(Math.round(v.raffiche / 5) * 5)}` : ""}`]);
+  if (v && v.kmh != null) out.push(["Vento", windText(v), COMPASS(v.dir)]);
   const n = d.neve, p = d.pioggia?.p ?? 0;
   if (n && p >= 25 && snowNear(n, data)) out.push(["Quota neve", `circa ${num(n.quota)} m`]);
   if (d.mare && data && data.mare_km != null) out.push([data.mare_km >= 3 ? `Mare (a ${num(data.mare_km)} km)` : "Mare", seaText(d.mare)]);
-  return `<dl class="facts">${out.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
+  return `<dl class="facts">${out.map(([k, v, pic]) => `<div><dt>${k}</dt><dd${pic ? ' class="with-pic"' : ""}>${pic || ""}${esc(v)}</dd></div>`).join("")}</dl>`;
 }
 function detail(data, today) {
   const d = data.giorni[C.day];
@@ -846,10 +875,11 @@ function detail(data, today) {
   const al = alertOf(data.id, d.data);
   const more = sureText(d, today);
   const why = whyBlock(d, C.day > 0 ? dayName(data.giorni[C.day - 1].data, today) : "ieri") || chartsLinkBlock(d);
+  const sentence = daySentence(d);
   return `<section class="detail" aria-live="polite">
     <div class="d-head">
       <h2>${esc(cap(dayName(d.data, today)))} <span>${esc(fDayMonth.format(dateObj(d.data)))}</span></h2>
-      <p class="sentence">${esc(daySentence(d))}</p>
+      ${sentence ? `<p class="sentence">${esc(sentence)}</p>` : ""}
     </div>
     ${al ? `<p class="al-l al-${al.level}">${TRI}<span>${esc(cap(al.text))}. <a href="${esc(C.alerts.link)}" target="_blank" rel="noopener">Bollettino</a></span></p>` : ""}
     ${facts(d, data)}
@@ -857,8 +887,8 @@ function detail(data, today) {
     ${mountainBlock(d, data)}
     <div class="d-grid">
       ${why ? `<div class="d-col">${why}</div>` : ""}
-      <div class="d-col"><h3>${fan(st, 28)} ${STATE[st]}</h3>
-        <p><b>${cap(SURE[st])}.</b> ${st === "deciso" ? "Modelli e scenari dicono la stessa cosa." : esc(more)}</p></div>
+      ${st === "deciso" ? "" : `<div class="d-col"><h3>${fan(st, 28)} ${STATE[st]}</h3>
+        <p><b>${cap(SURE[st])}.</b> ${esc(more)}</p></div>`}
     </div>
     <details class="more"${C.more ? " open" : ""}><summary>Scenari, modelli e storico</summary>
       <div class="d-grid">
@@ -980,7 +1010,7 @@ function favCard(f, d) {
   const al = d && alertOf(f.id, d.data);
   const body = !d ? `<span class="fc-wait">…</span>`
     : `${icon(d.codice, 40)}<span class="fc-t"><b class="t-max">${deg(d.max)}</b> <span class="t-min">${deg(d.min)}</span></span>
-       <span class="fc-r">${d.p == null ? "" : `Pioggia ${chance(d.p)}`}</span>${al ? `<span class="fc-al al-${al.level}">${TRI}Allerta ${LEVEL[al.level]}</span>` : ""}`;
+       <span class="fc-r">${d.p == null || d.p < 10 ? "" : `${rainNoun(d, null)[0]} ${chance(d.p, rainNoun(d, null)[1])}`}</span>${al ? `<span class="fc-al al-${al.level}">${TRI}Allerta ${LEVEL[al.level]}</span>` : ""}`;
   return `<a class="fav-card" href="#citta/${esc(f.id)}" data-id="${esc(f.id)}"><span class="fc-name">${esc(f.nome)}</span>${body}</a>`;
 }
 function fansExplain(cls = "") {
@@ -1059,7 +1089,8 @@ async function drawCard(data) {
     g.font = F(700, 36); g.fillStyle = min; g.fillText(deg(d.min), cx, 1098);
     const p = d.pioggia?.p ?? 0;
     g.font = F(600, 24); g.fillStyle = p >= 50 ? rain : muted;
-    g.fillText(p >= 25 && d.pioggia?.mm >= 0.1 ? mmText(d.pioggia.mm) : p >= 25 ? "pioggia possibile" : "asciutto", cx, 1140);
+    const [noun, many] = rainNoun(d, data);
+    g.fillText(p >= 25 && d.pioggia?.mm >= 0.1 ? (noun === "Neve" ? cmText(d.pioggia.mm).replace("circa ", "") : mmText(d.pioggia.mm)) : p >= 25 ? `${noun.toLowerCase()} ${chance(p, many)}` : "asciutto", cx, 1140);
     await img(fan(d.incertezza?.stato || "quasi", 40), cx - 30, 1150, 60);
     g.textAlign = "left";
   }
@@ -1119,19 +1150,16 @@ function cityPage(data) {
   const today = romeDate();
   const note = changeNote(data, today);
   const up = Date.parse(data.aggiornato);
-  const first = (x) => String(x || "").split("/")[0];
-  const prov = first(data.provincia), reg = first(data.regione);
-  const where = [prov && prov !== first(data.nome) && prov !== reg ? `provincia di ${prov}` : null, reg,
-    data.alt != null ? `${num(data.alt)} m` : null].filter(Boolean).join(", ");
+  const name = data.nome.split("/")[0];
+  const where = [data.alt != null ? `${num(data.alt)} m` : null, `aggiornato ${whenText(up)}`].filter(Boolean).join(" · ");
   const nota = store("nota");
   if (nota) store("nota", null);
   const fav = isFav(data.id);
-  const zone = data.zona ? ` Previsione della zona intorno, adattata alla quota del comune.` : "";
   return `<section class="city">
     <header class="c-head">
       <div class="c-title">
-        <h1${data.nome.split("/")[0].length > 10 ? ' class="long"' : ""}>${esc(data.nome.split("/")[0])}<button type="button" class="share" id="share" aria-label="Condividi la previsione" title="Condividi la previsione">${SHARE}</button><button type="button" class="star" id="star" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}" title="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${STAR}</button></h1>
-        <p class="where">${esc(where)}. Aggiornato ${esc(whenText(up))}.${zone}</p>
+        <h1${name.length > 13 ? ' class="long"' : ""}><span class="c-name">${esc(name)}${data.sigla && (data.zona || data.capoluogo === false) ? ` <span class="c-prov" title="${esc(String(data.provincia || "").split("/")[0])}">(${esc(data.sigla)})</span>` : ""}</span><button type="button" class="share" id="share" aria-label="Condividi la previsione" title="Condividi la previsione">${SHARE}</button><button type="button" class="star" id="star" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}" title="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${STAR}</button></h1>
+        <p class="where">${esc(where)}</p>
       </div>
       <div class="c-tools">${search("Cerca un altro comune", `<a class="radar-btn" href="#radar/${esc(data.id)}">${RADAR_ICON}<span>Radar</span></a>`)}</div>
     </header>
@@ -1375,27 +1403,29 @@ function adapt(zone, c) {
   const d = JSON.parse(JSON.stringify(zone));
   const dz = zone.alt != null && c.alt != null ? 0.0065 * (zone.alt - c.alt) : 0;
   const sh = (v) => (v == null ? v : Math.round((v + dz) * 10) / 10);
-  const snowCode = (code, tmax, n, mm) => {
-    if (!RAINY.includes(code) || !n || c.alt == null) return code;
-    const rain = (mm ?? 0) >= 15 ? "pioggia-forte" : "pioggia";
-    if (tmax != null && tmax >= 6) return code === "neve" || code === "pioggia-neve" ? rain : code;
-    if (n.quota <= c.alt + 50) return "neve";
-    if (n.quota <= c.alt + 350) return "pioggia-neve";
-    return code === "neve" || code === "pioggia-neve" ? rain : code;
+  // come sky_code in meteo/citta.py: "possibile" sono i rovesci (probabilità sotto il 50%), il resto è precipitazione probabile
+  const snowCode = (code, tmax, n, mm, p) => {
+    const possible = code === "rovesci" || code === "rovesci-neve" || (code === "pioggia-neve" && p != null && p < 50);
+    if (!(RAINY.includes(code) || possible || code === "temporale") || !n || c.alt == null) return code;
+    const kind = tmax != null && tmax >= 6 ? null : n.quota <= c.alt + 50 ? "neve" : n.quota <= c.alt + 350 ? "mista" : null;
+    if (kind === "neve") return possible ? "rovesci-neve" : "neve";
+    if (kind === "mista") return "pioggia-neve";
+    if (!SNOWY.includes(code)) return code;  // pioggia, rovesci e temporali restano tali
+    return possible ? "rovesci" : (mm ?? 0) >= 15 ? "pioggia-forte" : "pioggia";  // la zona è più in alto: qui piove
   };
   for (const g of d.giorni) {
     g.min = sh(g.min); g.max = sh(g.max);
     if (g.min_f) g.min_f = g.min_f.map(sh);
     if (g.max_f) g.max_f = g.max_f.map(sh);
     for (const m of Object.values(g.modelli || {})) { m.min = sh(m.min); m.max = sh(m.max); }
-    g.codice = snowCode(g.codice, g.max, g.neve, g.pioggia?.mm);
-    (g.fasce || []).forEach((f) => { if (f) { f.t = f.t == null ? f.t : Math.round(f.t + dz); f.codice = snowCode(f.codice, f.t, g.neve, (f.mm ?? 0) * 4); } });
+    g.codice = snowCode(g.codice, g.max, g.neve, g.pioggia?.mm, g.pioggia?.p);
+    (g.fasce || []).forEach((f) => { if (f) { f.t = f.t == null ? f.t : Math.round(f.t + dz); f.codice = snowCode(f.codice, f.t, g.neve, (f.mm ?? 0) * 4, f.p); } });
     if (g.neve && g.max != null && g.max > 6) g.neve.suolo = 0;
     for (const r of g.ore || []) {  // [ora, t, mm, nubi, km/h, dir, icona, notte, passo]
       if (r[1] != null) r[1] = Math.round(r[1] + dz);
       if (RAINY.includes(r[6]) || r[6] === "rovesci") {
         const heavy = (r[2] || 0) / (r[8] || 1) >= 4;
-        const code = snowCode(r[6] === "rovesci" ? "pioggia" : r[6], r[1], g.neve, heavy ? 99 : 0);
+        const code = snowCode(r[6] === "rovesci" ? "pioggia" : r[6], r[1], g.neve, heavy ? 99 : 0, 100);
         r[6] = code === "pioggia" && r[6] === "rovesci" ? "rovesci" : code;
       }
     }
