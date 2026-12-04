@@ -19,7 +19,7 @@ const LEVEL = ["", "gialla", "arancione", "rossa"];
 const DOUGLAS = ["calmo", "quasi calmo", "poco mosso", "mosso", "molto mosso", "agitato", "molto agitato", "grosso", "molto grosso", "tempestoso"];
 const AVALANCHE = ["", "debole", "moderato", "marcato", "forte", "molto forte"];
 // chiave gratuita della Webcams API di Windy (pubblica: viaggia in ogni richiesta). Vuota = webcam spente.
-const WINDY_KEY = "";
+const WINDY_KEY = "SOFuYqgtnpckeOpwCryAEGrLkQm1F6I3";
 const FASCE = ["Notte", "Mattina", "Pomeriggio", "Sera"];
 
 const C = { index: null, comuni: null, data: null, day: 0, root: null, go: null, loading: null, alerts: null, more: false };
