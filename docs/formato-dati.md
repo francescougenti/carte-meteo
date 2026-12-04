@@ -169,7 +169,10 @@ Esiste solo se il repository ha il segreto `MNW_TOKEN` (token BULK). `formato` 2
   (valori impossibili, misura vecchia, diversa dalle vicine, lontanissima dal modello, salto improvviso, sensore bloccato,
   scarto costante dalle vicine, poco affidabile).
 
-`data/campioni/mnw-storia.npz` tiene le ultime 96 ore di ogni centralina (temperatura, scarto dalle vicine, esito dei controlli).
+`data/campioni/mnw-storia.npz` tiene gli ultimi 30 giorni, ora per ora, di ogni centralina: `t` temperatura, `dev` scarto dalle vicine,
+`vic` mediana delle vicine, `ok` esito dei controlli (1 passati, 0 no, −1 non controllata), e dai modelli nel punto più vicino
+`nubi` (copertura in %) e `vento` (km/h a 10 m). Righe = `codes`, colonne = `hours` (ore UTC dal 1970). Una centralina che salta
+qualche giro resta nell'elenco finché ha dati nel periodo. Serve ai controlli e a capire, nel tempo, se uno scarto è un guasto o un microclima.
 
 Nel primo giorno di ogni previsione può comparire `misure`: `n` centraline usate, `t` misurata adesso (mediana alla quota del luogo),
 `scarto` = misura − modello applicato alle prossime ore di oggi (svanisce in circa 4 ore), `max` e `min` misurate finora, `ora`.

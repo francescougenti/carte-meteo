@@ -19,7 +19,9 @@ La pioggia ha controlli suoi (pioggia isolata, pluviometro fermo): se non li pas
 
 Risultati:
   data/stazioni.json                 le centraline valide adesso (per il sito e per correggere la giornata)
-  data/campioni/mnw-storia.npz       le ultime 96 ore di ogni centralina (per i controlli 4-7)
+  data/campioni/mnw-storia.npz       gli ultimi 30 giorni, ora per ora, di ogni centralina: temperatura, scarto dalle
+                                     vicine, esito dei controlli, e nuvole e vento dei modelli in quel punto (per i
+                                     controlli 4-7 e per capire, nel tempo, se uno scarto è un guasto o un microclima)
 """
 import datetime as dt
 import json
@@ -36,7 +38,8 @@ UA = "Ventaglio/1.0 (sito meteo personale; https://francescougenti.github.io/car
 UTC = dt.timezone.utc
 LAPSE = 0.0065
 FRESH_MIN = 90
-HOURS = 96
+HOURS = 24 * 30  # storico: 30 giorni ora per ora
+KEYS = ("t", "dev", "vic", "ok", "nubi", "vento")
 NEAR_KM, NEAR_DZ = 25.0, 600
 CAMPI = ["codice", "nome", "lat", "lon", "quota", "t", "tmin", "tmax", "umidita", "pioggia_oggi", "intensita",
          "vento", "raffica", "dir", "ora", "affidabilita"]
@@ -167,24 +170,33 @@ def save_history(public, codes, hours, arrays):
 
 
 def history_matrix(old, codes, hour_now):
-    """Allinea lo storico ai codici di oggi e alle ultime HOURS ore (l'ultima colonna è l'ora attuale)."""
+    """Allinea lo storico ai codici di adesso e alle ultime HOURS ore (l'ultima colonna è l'ora attuale).
+
+    Le centraline che in questo giro non trasmettono ma hanno dati nel periodo restano in fondo all'elenco,
+    così una pausa di qualche ora non cancella la loro storia. Restituisce ore, matrici e l'elenco dei codici."""
     hours = np.arange(hour_now - HOURS + 1, hour_now + 1)
-    keys = ("t", "dev", "vic", "ok")
-    out = {k: np.full((len(codes), HOURS), np.nan if k != "ok" else -1, np.float32) for k in keys}
-    if old is not None and "codes" in old:
-        row = {c: i for i, c in enumerate(old["codes"].tolist())}
-        col = {int(h): j for j, h in enumerate(old["hours"].tolist())}
-        src_cols = [col.get(int(h)) for h in hours]
-        for i, c in enumerate(codes):
-            r = row.get(c)
-            if r is None:
-                continue
-            for j, sc in enumerate(src_cols):
-                if sc is not None:
-                    for k in keys:
-                        if k in old:
-                            out[k][i, j] = old[k][r, sc]
-    return hours, out
+    codes = list(codes)
+    src_c = dst_c = None
+    if old is not None and "codes" in old and "hours" in old:
+        old_codes = old["codes"].tolist()
+        jj = old["hours"].astype(np.int64) - int(hours[0])
+        inside = (jj >= 0) & (jj < HOURS)
+        src_c, dst_c = np.nonzero(inside)[0], jj[inside]
+        if len(src_c) and "t" in old:
+            here = set(codes)
+            has = np.isfinite(old["t"][:, src_c].astype(np.float32)).any(axis=1)
+            codes += [c for c, h in zip(old_codes, has) if h and c not in here]
+    out = {k: np.full((len(codes), HOURS), -1 if k == "ok" else np.nan, np.float32) for k in KEYS}
+    if src_c is not None and len(src_c):
+        row = {c: i for i, c in enumerate(old_codes)}
+        pairs = [(i, row[c]) for i, c in enumerate(codes) if c in row]
+        if pairs:
+            dst_r = np.array([a for a, _ in pairs])
+            src_r = np.array([b for _, b in pairs])
+            for k in KEYS:
+                if k in old:
+                    out[k][np.ix_(dst_r, dst_c)] = old[k][np.ix_(src_r, src_c)]
+    return hours, out, codes
 
 
 # --------------------------------------------------------------------------------------
@@ -229,36 +241,52 @@ def rain_check(idx, st, tree, pts, use):
     return None
 
 
-def model_temp(stations, public, now):
-    """Temperatura dei modelli adesso nel punto (capoluogo o zona) più vicino a ogni centralina, alla sua quota."""
+def model_now(stations, public, now):
+    """Dai modelli, adesso, nel punto (capoluogo o zona) più vicino a ogni centralina: temperatura alla sua quota,
+    nuvolosità (%) e vento a 10 m (km/h). La temperatura serve per le centraline isolate; nuvole e vento vanno
+    nello storico, per capire con che tempo una centralina si discosta dalle vicine (microclima o guasto)."""
+    empty = {k: [None] * len(stations) for k in ("t", "nubi", "vento")}
+    if not stations:
+        return empty
     try:
         from . import luoghi
         sources = citta.load_sources(public)
         hsrc = citta.load_hourly(public, sources)
     except Exception:
-        return [None] * len(stations)
+        return empty
     if not hsrc:
-        return [None] * len(stations)
+        return empty
     places = luoghi.active() + luoghi.cells()
     tree = cKDTree(xyz(np.array([p["lat"] for p in places]), np.array([p["lon"] for p in places])))
     _, k = tree.query(xyz(np.array([s["lat"] for s in stations]), np.array([s["lon"] for s in stations])))
     tt = np.array([now.timestamp()])
-    cache, out = {}, []
+
+    def at(src, var, pid):
+        v = citta.series_at(src, var, pid, tt)
+        return float(v[0]) if v is not None and np.isfinite(v[0]) else None
+
+    cache, out = {}, {key: [] for key in empty}
     for s, i in zip(stations, k):
         p = places[int(i)]
         if p["id"] not in cache:
-            num_, den = 0.0, 0.0
+            acc = {key: [0.0, 0.0] for key in empty}
             for sid, src in hsrc.items():
-                v = citta.series_at(src, "t2m", p["id"], tt)
-                if v is None or not np.isfinite(v[0]):
-                    continue
-                num_ += citta.HOURLY_W[sid] * (v[0] + citta.corr(src, p["id"], p))
-                den += citta.HOURLY_W[sid]
-            cache[p["id"]] = (num_ / den if den else None, p.get("alt"))
-        t, alt = cache[p["id"]]
+                w = citta.HOURLY_W[sid]
+                t, n, u, v = (at(src, var, p["id"]) for var in ("t2m", "tcc", "u10", "v10"))
+                vals = dict(t=None if t is None else t + citta.corr(src, p["id"], p), nubi=n,
+                            vento=None if u is None or v is None else float(np.hypot(u, v)) * 3.6)
+                for key, x in vals.items():
+                    if x is not None:
+                        acc[key][0] += w * x
+                        acc[key][1] += w
+            cache[p["id"]] = ({key: a / b if b else None for key, (a, b) in acc.items()}, p.get("alt"))
+        vals, alt = cache[p["id"]]
+        t = vals["t"]
         if t is not None and alt is not None and s["quota"] is not None:
             t -= LAPSE * (s["quota"] - alt)
-        out.append(t)
+        out["t"].append(t)
+        out["nubi"].append(vals["nubi"])
+        out["vento"].append(vals["vento"])
     return out
 
 
@@ -335,15 +363,19 @@ def update(public, log=print, now=None):
     sensors_hidden = sum(hide_bad_sensors(s) for s in st)
     hour_now = int(now.timestamp() // 3600)
     old = load_history(public)
-    codes = [s["codice"] for s in st]
-    hours, hist = history_matrix(old, codes, hour_now)
+    hours, hist, codes = history_matrix(old, [s["codice"] for s in st], hour_now)
     reason, tree, pts = quality(st, hist, now)
+    # il tempo dei modelli in ogni centralina: nuvole e vento nello storico, temperatura per le isolate
+    mod = model_now(st, public, now)
+    for i in range(len(st)):
+        for key in ("nubi", "vento"):
+            if mod[key][i] is not None:
+                hist[key][i, -1] = mod[key][i]
     # poche vicine: confronto con il modello, solo come ultima difesa contro i valori assurdi
-    lonely = [i for i, s in enumerate(st) if reason[i] is None and not np.isfinite(hist["dev"][i, -1])]
-    if lonely:
-        mt = model_temp([st[i] for i in lonely], public, now)
-        for i, m in zip(lonely, mt):
-            if m is not None and abs(st[i]["t"] - m) > 7:
+    for i, s in enumerate(st):
+        if reason[i] is None and not np.isfinite(hist["dev"][i, -1]):
+            m = mod["t"][i]
+            if m is not None and abs(s["t"] - m) > 7:
                 reason[i] = "modello"
                 hist["ok"][i, -1] = 0
     use = [r is None for r in reason]
