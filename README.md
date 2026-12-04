@@ -39,7 +39,7 @@ Per ogni comune e per ogni giorno (i capoluoghi e Ostuni sono calcolati nel loro
   (valori impossibili, misure vecchie, confronto con le vicine e con il modello, salti, sensori bloccati, scarto costante per microclima);
   con quelle valide Ventaglio mostra le misure di adesso nel comune, corregge le prossime ore di oggi, le disegna sulla mappa del radar e
   ogni giorno verifica i modelli zona per zona ("chi ci prende" vicino a te);
-- **webcam** vicine di Windy (con la chiave `WINDY_KEY` in `site/citta.js`);
+- **webcam** vicine di Windy (con la chiave `WINDY_KEY` in `site/citta.js`): si aprono dentro Ventaglio, nel player della giornata di Windy;
 - **scheda da condividere**: un'immagine con la previsione del comune, da mandare o pubblicare.
 
 La pagina **IA contro fisica** confronta ogni giorno le massime e le minime previste da AIFS (intelligenza artificiale), ECMWF IFS,

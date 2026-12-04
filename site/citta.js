@@ -394,21 +394,43 @@ const STATION = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="tr
 // ---------- webcam di Windy ----------
 async function webcams(data) {
   if (!WINDY_KEY || data.lat == null) return null;
-  const u = `https://api.windy.com/webcams/api/v3/webcams?nearby=${data.lat.toFixed(3)},${data.lon.toFixed(3)},30&include=images,location,urls&limit=4&lang=it`;
+  const u = `https://api.windy.com/webcams/api/v3/webcams?nearby=${data.lat.toFixed(3)},${data.lon.toFixed(3)},30&include=images,location,player&limit=6&lang=it`;
   const r = await fetch(u, { headers: { "x-windy-api-key": WINDY_KEY } });
   if (!r.ok) throw new Error(r.status);
   return (await r.json()).webcams || [];
+}
+// ogni webcam si apre dentro Ventaglio, nel player di Windy (le condizioni d'uso chiedono che l'immagine porti al loro player)
+function camPlayer(w) {
+  const p = w.player || {};
+  return p.day || p.month || p.year || p.lifetime || "";
 }
 function camsBlock(list) {
   if (!list || !list.length) return "";
   const items = list.map((w) => {
     const img = w.images?.current?.preview || w.images?.daylight?.preview;
-    const link = w.urls?.detail || `https://www.windy.com/webcams/${w.webcamId}`;
-    if (!img) return "";
-    return `<li><a href="${esc(link)}" target="_blank" rel="noopener"><img src="${esc(img)}" alt="${esc(w.title || "Webcam")}" loading="lazy"><span>${esc(w.title || w.location?.city || "Webcam")}</span></a></li>`;
-  }).join("");
+    const player = camPlayer(w);
+    if (!img || !player) return "";
+    const name = w.title || w.location?.city || "Webcam";
+    return `<li><button type="button" class="cam" data-player="${esc(player)}" data-title="${esc(name)}"><img src="${esc(img)}" alt="" loading="lazy"><span>${esc(name)}</span></button></li>`;
+  }).filter(Boolean).slice(0, 4).join("");
   if (!items) return "";
-  return `<section class="cams"><div class="h-head"><h3>Webcam vicine</h3><span class="sun">Webcam fornite da <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>. <a href="https://www.windy.com/webcams/add" target="_blank" rel="noopener">Aggiungi una webcam</a></span></div><ul class="cam-grid">${items}</ul></section>`;
+  return `<section class="cams"><div class="h-head"><h3>Webcam vicine</h3><span class="sun">Tocca una webcam per vedere la giornata. Immagini di Windy.com</span></div><ul class="cam-grid">${items}</ul></section>`;
+}
+function openCam(btn) {
+  let dlg = document.querySelector("dialog.cam-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.className = "cam-dlg";
+    dlg.innerHTML = `<div class="cam-head"><h3></h3><button type="button" class="cam-close">Chiudi</button></div><div class="cam-frame"><iframe title="Webcam" allow="fullscreen" allowfullscreen></iframe></div>`;
+    document.body.appendChild(dlg);
+    dlg.querySelector(".cam-close").addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });  // tocco fuori dalla finestra
+    dlg.addEventListener("close", () => { dlg.querySelector("iframe").src = "about:blank"; });
+  }
+  dlg.querySelector("h3").textContent = btn.dataset.title;
+  dlg.querySelector("iframe").title = `Webcam: ${btn.dataset.title}`;
+  dlg.querySelector("iframe").src = btn.dataset.player;
+  dlg.showModal();
 }
 
 // ---------- allerte della Protezione Civile ----------
@@ -1147,7 +1169,7 @@ function infoPage() {
       Le centraline si vedono anche sulla mappa del radar.</p>
     <h2>Webcam</h2>
     <p>
-      Le webcam vicine vengono da Windy.com. Con il pulsante di condivisione accanto al nome del comune ottieni un'immagine con la previsione da mandare o pubblicare.</p>
+      Le webcam vicine vengono da Windy.com e si guardano senza uscire da Ventaglio. Con il pulsante di condivisione accanto al nome del comune ottieni un'immagine con la previsione da mandare o pubblicare.</p>
     <h2>Preferiti</h2>
     <p>Con la stella accanto al nome aggiungi un comune ai preferiti: li ritrovi nella pagina iniziale e in cima alla pagina di ogni comune. Restano solo in questo browser.</p>
     <h2>IA contro fisica</h2>
@@ -1416,7 +1438,12 @@ window.Citta = {
     C.root.innerHTML = cityPage(data);
     wireCity(C.root);
     loadRanking().then(() => { const box = C.root.querySelector("#rankBox"); if (box && C.data === data) box.innerHTML = rankBox(data); }).catch(() => {});
-    webcams(data).then((list) => { const box = C.root.querySelector("#cams"); if (box && C.data === data) box.innerHTML = camsBlock(list); }).catch(() => {});
+    webcams(data).then((list) => {
+      const box = C.root.querySelector("#cams");
+      if (!box || C.data !== data) return;
+      box.innerHTML = camsBlock(list);
+      box.querySelectorAll("button.cam").forEach((b) => b.addEventListener("click", () => openCam(b)));
+    }).catch(() => {});
     store("citta", id);
     document.title = `${data.nome.split("/")[0]}: il meteo e quanto è sicuro – Ventaglio`;
     return true;
