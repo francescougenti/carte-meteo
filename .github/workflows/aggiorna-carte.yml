@@ -51,6 +51,7 @@ jobs:
         id: check
         env:
           URL: ${{ steps.pages.outputs.url }}
+          MNW_ATTIVO: ${{ secrets.MNW_TOKEN != '' && '1' || '' }}   # solo "c'è il token sì/no"
         run: |
           ARGS=""
           if [ -n "$URL" ]; then ARGS="--manifest-url ${URL%/}/data/manifest.json"; fi
