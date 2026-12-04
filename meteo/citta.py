@@ -34,6 +34,7 @@ RAIN_PERIOD = 0.5    # mm in 6 ore: soglia di pioggia in una fascia della giorna
 T_RANGE_OK = 4.0     # °C: forbice della massima entro cui la temperatura è "decisa"
 P_OK = 0.2           # probabilità di pioggia sotto il 20% o sopra l'80%: pioggia "decisa"
 HISTORY_DAYS = 9
+SNOW_CODES = ("neve", "pioggia-neve", "rovesci-neve")
 WIND_NAMES = ["Tramontana", "Grecale", "Levante", "Scirocco", "Ostro", "Libeccio", "Ponente", "Maestrale"]
 
 
@@ -281,8 +282,9 @@ def wind_name(u, v):
 
 
 def sky_code(nubi, mm, p, cape, snow_kind):
-    """Codice dell'icona: sereno, poco-nuvoloso, nuvoloso, coperto, rovesci, pioggia, pioggia-forte,
-    temporale, neve, pioggia-neve."""
+    """Codice dell'icona: sereno, poco-nuvoloso, nuvoloso, coperto, rovesci, rovesci-neve, pioggia, pioggia-forte,
+    temporale, neve, pioggia-neve. Quando il luogo è sopra la quota neve, anche le precipitazioni solo
+    possibili (rovesci) diventano neve: prima restavano sempre "rovesci", con l'icona e il testo della pioggia."""
     wet = p is not None and p >= 0.5 and (mm or 0) >= RAIN_DAY
     if wet:
         if snow_kind == "neve":
@@ -293,6 +295,10 @@ def sky_code(nubi, mm, p, cape, snow_kind):
             return "temporale"
         return "pioggia-forte" if (mm or 0) >= 15 else "pioggia"
     if p is not None and p >= 0.3:
+        if snow_kind == "neve":
+            return "rovesci-neve"
+        if snow_kind == "mista":
+            return "pioggia-neve"
         return "rovesci"
     n = 50 if nubi is None else nubi
     return "sereno" if n < 20 else "poco-nuvoloso" if n < 50 else "nuvoloso" if n < 80 else "coperto"
@@ -363,7 +369,8 @@ def place_day(place, day, sources, now):
     suolo = blend(det, "suolo")
     if suolo and tmax is not None and tmax > 6:
         suolo = 0.0  # la neve al suolo del modello viene dalle quote più alte della cella, non dalla città
-    kind = snow_kind(fzl, place.get("alt"), tmax) if (mm or 0) >= RAIN_DAY else None
+    # neve o pioggia si decide sempre, anche con pochi millimetri: serve pure quando la precipitazione è solo possibile
+    kind = snow_kind(fzl, place.get("alt"), tmax)
     out["nubi"] = rnd(nubi, 0)
     out["codice"] = sky_code(nubi, mm, p, cape, kind)
     if fzl is not None:
@@ -389,7 +396,7 @@ def place_day(place, day, sources, now):
             fasce.append(None)
             continue
         pk = fp[k] if fp[k] is not None else (None if m is None else float(m >= RAIN_PERIOD))
-        kk = snow_kind(fzl, place.get("alt"), t) if (m or 0) >= RAIN_PERIOD else None
+        kk = snow_kind(fzl, place.get("alt"), t)
         code = sky_code(nb, (m or 0) * 4, pk, cape if k in (2, 3) else None, kk)
         fasce.append(dict(t=rnd(t, 0), mm=rnd(m), p=rnd(100 * pk, 0) if pk is not None else None, codice=code))
     out["fasce"] = fasce
@@ -732,7 +739,7 @@ def reasons(days, today):
             if abs(delta) >= 4:
                 out.append((abs(delta), dict(tipo="freddo" if delta < 0 else "caldo", delta=rnd(abs(delta), 0),
                                               dir=rnd(a["dir850"], 0), carta="t850", ora=at_iso(d["data"], 12))))
-        if d["codice"] in ("neve", "pioggia-neve") and a["fzl"] is not None:
+        if d["codice"] in SNOW_CODES and a["fzl"] is not None:
             out.append((9, dict(tipo="neve", zero=int(round(a["fzl"] / 100.0)) * 100, carta="zero",
                                 ora=at_iso(d["data"], a["h_rain"]))))
         if a["cape"] is not None and a["cape"] >= 800 and p >= 0.4:
