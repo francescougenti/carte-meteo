@@ -156,9 +156,32 @@ Comprensori sciistici italiani da [LiftRadar](https://liftradar.eu) (bollettini 
 
 ## `data/stazioni.json`
 
-Ultima misura delle centraline MeteoNetwork italiane (solo quelle delle ultime 3 ore). Esiste solo se il repository ha il segreto `MNW_TOKEN` (token BULK).
-`campi`: `codice`, `luogo`, `lat`, `lon`, `quota`, `t` (°C), `umidita` (%), `pioggia_oggi` (mm), `intensita` (mm/h), `vento` (km/h), `dir`, `raffica`, `ora` (UTC);
-`stazioni`: una riga per centralina in quell'ordine.
+Ultima misura delle centraline MeteoNetwork italiane che hanno superato i controlli di qualità (`meteo/stazioni.py`).
+Esiste solo se il repository ha il segreto `MNW_TOKEN` (token BULK). `formato` 2.
+
+- `campi`: `codice`, `nome`, `lat`, `lon`, `quota`, `t` (°C), `tmin` e `tmax` di oggi finora, `umidita` (%), `pioggia_oggi` (mm),
+  `intensita` (mm/h), `vento` e `raffica` (km/h), `dir` (gradi), `ora` (UTC), `affidabilita` (% di ore valide negli ultimi 3 giorni);
+  `stazioni`: una riga per centralina in quell'ordine. `pioggia_oggi` è vuota se la pioggia non ha passato i suoi controlli.
+- `controlli`: centraline `ricevute`, `valide`, `pioggia_nascosta` e quante sono state `scartate` per ogni motivo
+  (valori impossibili, misura vecchia, diversa dalle vicine, lontanissima dal modello, salto improvviso, sensore bloccato,
+  scarto costante dalle vicine, poco affidabile).
+
+`data/campioni/mnw-storia.npz` tiene le ultime 96 ore di ogni centralina (temperatura, scarto dalle vicine, esito dei controlli).
+
+Nel primo giorno di ogni previsione può comparire `misure`: `n` centraline usate, `t` misurata adesso (mediana alla quota del luogo),
+`scarto` = misura − modello applicato alle prossime ore di oggi (svanisce in circa 4 ore), `max` e `min` misurate finora, `ora`.
+In quel caso massima e minima di oggi tengono conto di quanto già misurato.
+
+`classifica` (nei file di capoluoghi e zone, quando c'è): chi ci prende di più in quel luogo, dal confronto con le centraline.
+`giorni`, `centraline` (in media), `anticipo` → `"1"`, `"3"`, `"5"` → per modello `errore` medio di massime e minime (°C),
+`scarto` medio, `vinti` e `gare`.
+
+## Verifica con le centraline (`data/verifica/zone-*`)
+
+- `zone-osservazioni.json`: `{giorni: {data: {luogo: [minima, massima, centraline]}}}`, mediana delle centraline valide del luogo
+  (entro 12 km dai capoluoghi, dentro la zona per le celle) riportata alla sua quota, con almeno 2 centraline d'accordo entro 4 °C.
+- `zone-previsioni.npz`: massime e minime previste dalle corse delle 00 UTC, da 1 a 5 giorni, per ogni luogo.
+- `zone-classifica.json`: la classifica per luogo (vedi sopra), più `italia`.
 
 ## `data/allerte.json`
 

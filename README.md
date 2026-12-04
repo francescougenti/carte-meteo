@@ -35,8 +35,11 @@ Per ogni comune e per ogni giorno (i capoluoghi e Ostuni sono calcolati nel loro
 - **mare**: per i comuni a meno di 12 km dalla costa, stato del mare a parole (scala Douglas) e altezza delle onde, anche ora per ora (modello d'onda ECMWF);
 - **montagna e piste** (`#neve`): zero termico, quota neve, neve fresca prevista e vento in quota per i comuni di montagna; comprensori aperti, impianti,
   chilometri di piste e neve a valle e in quota dai bollettini dei comprensori (LiftRadar);
-- **centraline e webcam**: la misura della centralina MeteoNetwork più vicina (con il segreto `MNW_TOKEN`, token BULK) e le webcam vicine di Windy
-  (con la chiave `WINDY_KEY` in `site/citta.js`);
+- **centraline MeteoNetwork** (con il segreto `MNW_TOKEN`, token BULK): ogni ora tutte le centraline italiane passano un controllo di qualità
+  (valori impossibili, misure vecchie, confronto con le vicine e con il modello, salti, sensori bloccati, scarto costante per microclima);
+  con quelle valide Ventaglio mostra le misure di adesso nel comune, corregge le prossime ore di oggi, le disegna sulla mappa del radar e
+  ogni giorno verifica i modelli zona per zona ("chi ci prende" vicino a te);
+- **webcam** vicine di Windy (con la chiave `WINDY_KEY` in `site/citta.js`);
 - **scheda da condividere**: un'immagine con la previsione del comune, da mandare o pubblicare.
 
 La pagina **IA contro fisica** confronta ogni giorno le massime e le minime previste da AIFS (intelligenza artificiale), ECMWF IFS,

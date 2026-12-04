@@ -64,11 +64,19 @@ function page(place) {
     <div class="r-legend" aria-label="Intensità della pioggia">
       <span>debole</span><i></i><span>molto forte</span>
     </div>
+    <div class="r-st" id="rStBox" hidden>
+      <label><input type="checkbox" id="rSt"> Centraline: temperatura adesso</label>
+      <span class="r-st-legend" aria-hidden="true">${TSCALE.map(([v, c]) => `<i style="background:${c}"></i>${v}°`).join(" ")}</span>
+      <p class="r-src" id="rStNote"></p>
+    </div>
     <p class="r-src">Intensità della pioggia al suolo stimata dalla rete radar nazionale, un'immagine ogni 5 minuti.
       Fonte: <a href="https://radar.protezionecivile.it/" target="_blank" rel="noopener">Dipartimento della Protezione Civile</a>, licenza CC BY 4.0.
       Il radar può vedere echi che non sono pioggia, soprattutto vicino ai monti.</p>
   </section>`;
 }
+// scala della temperatura per i pallini delle centraline
+const TSCALE = [[-5, "#3B4CC0"], [0, "#6788EE"], [5, "#9ABBFF"], [10, "#C9D7F0"], [15, "#EDD1C2"], [20, "#F7A889"], [25, "#E26952"], [30, "#B40426"]];
+const tColor = (t) => { let c = TSCALE[0][1]; for (const [v, col] of TSCALE) if (t >= v) c = col; return c; };
 const PLAY = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2v12l10-6z"/></svg>`;
 const PAUSE = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 2h3v12h-3zM9.5 2h3v12h-3z"/></svg>`;
 
@@ -141,6 +149,7 @@ window.Radar = {
     R.map.createPane("radar").style.zIndex = 350;
     const lp = R.map.createPane("labels");
     lp.style.zIndex = 450; lp.style.pointerEvents = "none";
+    R.map.createPane("stations").style.zIndex = 460;
     if (place && place.lat != null) R.map.setView([place.lat, place.lon], 8);
     else R.map.fitBounds(ITALY);
     baseLayers();
@@ -154,15 +163,49 @@ window.Radar = {
     root.querySelector("#rPlay").addEventListener("click", () => (R.timer ? stop() : play()));
     if (still()) stop(); else play();
     R.poll = setInterval(() => { if (!document.hidden) frames(); }, 5 * 60e3);
+    // centraline MeteoNetwork (solo se il sito ha il file, cioè con il token)
+    fetch(`data/stazioni.json?t=${Math.floor(Date.now() / 6e5)}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d || (d.formato || 1) < 2 || !d.stazioni?.length || R.root !== root) return;
+      R.stData = d;
+      const box = root.querySelector("#rStBox");
+      box.hidden = false;
+      root.querySelector("#rStNote").innerHTML = `${d.stazioni.length} centraline <a href="https://www.meteonetwork.it/" target="_blank" rel="noopener">MeteoNetwork</a> valide su ${d.controlli?.ricevute ?? "?"}: le altre sono state scartate dai controlli (guasti, sensori bloccati, misure vecchie o sempre diverse dalle vicine).`;
+      const cb = root.querySelector("#rSt");
+      try { cb.checked = localStorage.getItem("ventaglio.radarCentraline") === "1"; } catch (e) { /* niente */ }
+      if (cb.checked) window.Radar.stations(true);
+      cb.addEventListener("change", () => {
+        try { localStorage.setItem("ventaglio.radarCentraline", cb.checked ? "1" : "0"); } catch (e) { /* niente */ }
+        window.Radar.stations(cb.checked);
+      });
+    }).catch(() => {});
     R.obs = new MutationObserver(() => R.map && baseLayers());
     R.obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  },
+  async stations(on) {
+    if (R.stLayer) { R.stLayer.remove(); R.stLayer = null; }
+    if (!on || !R.map) return;
+    const d = R.stData;
+    if (!d) return;
+    const F = Object.fromEntries(d.campi.map((k, i) => [k, i]));
+    const renderer = L.canvas({ padding: 0.3, pane: "stations" });
+    R.stLayer = L.layerGroup();
+    for (const r of d.stazioni) {
+      const t = r[F.t];
+      if (t == null) continue;
+      const rain = r[F.pioggia_oggi];
+      L.circleMarker([r[F.lat], r[F.lon]], { renderer, radius: 5.5, weight: 1, color: "#13283D", fillColor: tColor(t), fillOpacity: 0.95, pane: "stations" })
+        .bindTooltip(`<b>${esc(r[F.nome])}</b><br>${t.toFixed(1).replace(".", ",")}°${rain != null ? `, pioggia oggi ${String(rain).replace(".", ",")} mm` : ""}<br>alle ${fTime.format(new Date(r[F.ora].replace("Z", ":00Z")))}`,
+          { direction: "top", className: "r-tip" })
+        .addTo(R.stLayer);
+    }
+    R.stLayer.addTo(R.map);
   },
   close() {
     clearTimeout(R.timer); R.timer = null;
     clearInterval(R.poll); R.poll = null;
     if (R.obs) { R.obs.disconnect(); R.obs = null; }
     if (R.map) { R.map.remove(); R.map = null; }
-    R.layers = []; R.times = []; R.base = null; R.labels = null; R.root = null;
+    R.layers = []; R.times = []; R.base = null; R.labels = null; R.root = null; R.stLayer = null; R.stData = null;
   },
 };
 })();

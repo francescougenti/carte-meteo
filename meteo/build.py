@@ -18,7 +18,7 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 import numpy as np
 
 from . import config as C
-from . import allerte, citta, ensemble, grib, luoghi, mare, neve, orario, points, sci, stazioni, verifica
+from . import allerte, citta, ensemble, grib, luoghi, mare, neve, orario, points, sci, stazioni, verifica, verifica_zone
 from .sources import MODELS, UTC, download, log
 
 
@@ -367,6 +367,10 @@ def main(argv=None):
     if updated:
         save_manifest(a.public, manifest)
     ensure_extras(a.public)
+    try:
+        stazioni.update(a.public, log=log)
+    except Exception as e:
+        log(f"::warning::Centraline MeteoNetwork non aggiornate: {e}")
     # pochi secondi: si ricalcola a ogni giro, così anche le correzioni al calcolo arrivano subito
     restore_state(a.public)
     try:
@@ -377,6 +381,11 @@ def main(argv=None):
     except Exception as e:
         log(f"::warning::Previsione per città non aggiornata: {e}")
         traceback.print_exc()
+        info = None
+    try:  # con le centraline MeteoNetwork: chi ci prende nella zona di ogni comune
+        verifica_zone.update(a.public, info, log=log)
+    except Exception as e:
+        log(f"::warning::Verifica con le centraline non aggiornata: {e}")
     try:
         allerte.update(a.public, log=log)
     except Exception as e:
@@ -385,10 +394,6 @@ def main(argv=None):
         sci.update(a.public, log=log)
     except Exception as e:
         log(f"::warning::Piste da sci non aggiornate: {e}")
-    try:
-        stazioni.update(a.public, log=log)
-    except Exception as e:
-        log(f"::warning::Centraline MeteoNetwork non aggiornate: {e}")
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(a.public) for f in fs) / 1e6
     log(f"Spazio occupato dal sito: {size:.0f} MB")
     if size > 950:

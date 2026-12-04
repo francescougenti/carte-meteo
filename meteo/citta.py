@@ -577,6 +577,95 @@ def hourly(place, days, hsrc, sources, now):
 
 
 # --------------------------------------------------------------------------------------
+# Oggi corretto con le misure delle centraline (MeteoNetwork, già controllate in stazioni.py)
+# --------------------------------------------------------------------------------------
+NOW_KM, NOW_DZ, NOW_TAU = 15.0, 300, 4.0
+
+
+def load_obs(public, now):
+    """Centraline valide da data/stazioni.json, se aggiornate da meno di 2 ore."""
+    d = read_json(os.path.join(public, "data", "stazioni.json"))
+    if not d or not d.get("stazioni"):
+        return None
+    try:
+        age = (now - dt.datetime.fromisoformat(d["aggiornato"].replace("Z", "+00:00"))).total_seconds()
+    except Exception:
+        return None
+    if age > 7200:
+        return None
+    F = {k: i for i, k in enumerate(d["campi"])}
+    rows = [r for r in d["stazioni"] if r[F["t"]] is not None]
+    if not rows:
+        return None
+    lat = np.radians([r[F["lat"]] for r in rows])
+    lon = np.radians([r[F["lon"]] for r in rows])
+    xyz = np.column_stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+    from scipy.spatial import cKDTree
+    return dict(rows=rows, F=F, tree=cKDTree(xyz))
+
+
+def obs_near(place, obs):
+    """Mediana delle centraline vicine riportata alla quota del luogo: (t, tmin, tmax, n, distanza minima) o None."""
+    F, rows = obs["F"], obs["rows"]
+    la, lo = math.radians(place["lat"]), math.radians(place["lon"])
+    p = [math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)]
+    idx = obs["tree"].query_ball_point(p, 2 * math.sin(NOW_KM / 6371.0 / 2))
+    alt = place.get("alt")
+    ts, lows, highs, dists = [], [], [], []
+    for j in idx:
+        r = rows[j]
+        za = r[F["quota"]]
+        if alt is not None and za is not None and abs(za - alt) > NOW_DZ:
+            continue
+        dz = 0 if alt is None or za is None else alt - za
+        ts.append(r[F["t"]] - 0.0065 * dz)
+        if r[F["tmin"]] is not None and r[F["tmax"]] is not None:
+            lows.append(r[F["tmin"]] - 0.0065 * dz)
+            highs.append(r[F["tmax"]] - 0.0065 * dz)
+        dists.append(math.dist(p, [math.cos(math.radians(r[F["lat"]])) * math.cos(math.radians(r[F["lon"]])),
+                                   math.cos(math.radians(r[F["lat"]])) * math.sin(math.radians(r[F["lon"]])),
+                                   math.sin(math.radians(r[F["lat"]]))]) * 6371.0)
+    if not ts:
+        return None
+    # basta una centralina solo se è vicinissima; con più centraline devono essere d'accordo
+    if len(ts) == 1 and dists[0] > 6:
+        return None
+    if len(ts) >= 2 and max(ts) - min(ts) > 2.5:
+        return None
+    return (float(np.median(ts)), float(np.median(lows)) if lows else None,
+            float(np.median(highs)) if highs else None, len(ts), min(dists))
+
+
+def nowcast(place, days, obs, now):
+    """Sposta le prossime ore di oggi verso quanto misurano adesso le centraline (lo scarto svanisce in qualche ora)
+    e rifà massima e minima di oggi con quanto già misurato."""
+    if obs is None or not days or not days[0].get("ore"):
+        return
+    d = days[0]
+    if d["data"] != now.astimezone(ROME).date().isoformat():
+        return
+    o = obs_near(place, obs)
+    if o is None:
+        return
+    t_obs, t_lo, t_hi, n, _ = o
+    h_now = now.astimezone(ROME).hour
+    row = next((r for r in d["ore"] if r[0] == h_now and r[1] is not None), None)
+    if row is None:
+        return
+    bias = max(-5.0, min(5.0, t_obs - row[1]))
+    for r in d["ore"]:
+        if r[1] is not None and r[0] >= h_now:
+            r[1] = rnd(r[1] + bias * math.exp(-(r[0] - h_now) / NOW_TAU), 0)
+    rest = [r[1] for r in d["ore"] if r[1] is not None and r[0] >= h_now]
+    if t_hi is not None and rest:
+        d["max"] = rnd(max(t_hi, max(rest)))
+    if t_lo is not None and rest:
+        d["min"] = rnd(min(t_lo, min(rest)))
+    d["misure"] = dict(n=n, t=rnd(t_obs), scarto=rnd(bias), max=rnd(t_hi), min=rnd(t_lo),
+                       ora=now.astimezone(ROME).strftime("%H:%M"))
+
+
+# --------------------------------------------------------------------------------------
 # Il mare (comuni costieri)
 # --------------------------------------------------------------------------------------
 def load_sea(public):
@@ -771,6 +860,17 @@ def build(public, now=None, log=print):
         except Exception as e:  # l'ora per ora è un di più: non deve fermare la previsione
             log(f"  ! ora per ora {p['id']}: {e}")
             break
+    obs = load_obs(public, now)
+    if obs is not None:
+        fixed = 0
+        for p, days in zip(points, all_days):
+            try:
+                nowcast(p, [d for d in days if d is not None], obs, now)
+                fixed += bool(days and days[0] is not None and "misure" in days[0])
+            except Exception as e:
+                log(f"  ! misure {p['id']}: {e}")
+                break
+        log(f"  oggi corretto con le centraline in {fixed} luoghi su {len(points)}")
     for p, days in zip(points, all_days):
         try:
             sea(p, [d for d in days if d is not None], msrc, now)
@@ -782,6 +882,7 @@ def build(public, now=None, log=print):
     index = []
     active_ids = {p["id"] for p in places}
     near_sea = mare.coast_km()
+    zrank = (read_json(os.path.join(public, "data", "verifica", "zone-classifica.json")) or {}).get("luoghi", {})
     for p, days in zip(points, all_days):
         reasons(days, today)
         for k, d in enumerate(days):
@@ -795,7 +896,7 @@ def build(public, now=None, log=print):
                      regione=p["regione"], mare_km=near_sea.get(p["id"])) if is_city
                 else dict(id=p["id"], comuni=len(p["comuni"])))
         data = dict(formato=FORMAT, **head, lat=p["lat"], lon=p["lon"], alt=p["alt"], aggiornato=iso(now), corse=runs,
-                    membri=members, giorni=days,
+                    membri=members, giorni=days, classifica=zrank.get(p["id"]),
                     storia=merge_history(old.get("storia") if old else None, days, now, today))
         write_json(path, data)
         if is_city:

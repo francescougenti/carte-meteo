@@ -2,11 +2,11 @@
    - pagine, stili e script: subito dalla memoria, aggiornati in sottofondo
    - dati (data/): prima dalla rete, dalla memoria solo se la rete manca
    - carte (maps/): dalla memoria se già viste, al massimo le ultime 80 */
-const SHELL = "ventaglio-pagine-v9";
+const SHELL = "ventaglio-pagine-v10";
 const DATA = "ventaglio-dati-v1";
 const MAPS = "ventaglio-carte-v1";
 // gli script hanno la versione nell'indirizzo (?v=): una pagina nuova non può mai prendere uno script vecchio
-const SHELL_FILES = ["./", "citta.js?v=9", "citta.css?v=9", "radar.js?v=9", "icona.svg", "vendor/chart.umd.js", "manifest.webmanifest"];
+const SHELL_FILES = ["./", "citta.js?v=10", "citta.css?v=10", "radar.js?v=10", "icona.svg", "vendor/chart.umd.js", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   // "reload": si scaricano davvero dal sito, non dalla memoria del browser (altrimenti può restare un file vecchio)

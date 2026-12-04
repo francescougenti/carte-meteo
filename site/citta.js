@@ -336,6 +336,7 @@ async function loadStations() {
   if (C.st === undefined || Date.now() - C.stAt > 10 * 60e3) {
     try {
       const raw = await getJSON(`data/stazioni.json?t=${Math.floor(Date.now() / 6e5)}`);
+      if ((raw.formato || 1) < 2) throw new Error("formato vecchio");
       const F = Object.fromEntries(raw.campi.map((k, i) => [k, i]));
       C.st = raw.stazioni.map((r) => Object.fromEntries(Object.entries(F).map(([k, i]) => [k, r[i]])));
       C.stInfo = raw;
@@ -344,23 +345,49 @@ async function loadStations() {
   }
   return C.st;
 }
-function stationLine(data) {
-  if (!C.st || data.lat == null) return "";
-  let best = null;
-  for (const s of C.st) {
-    if (s.t == null) continue;
-    const d = km(data, s);
-    if (d > 12 || (data.alt != null && s.quota != null && Math.abs(data.alt - s.quota) > 250)) continue;
-    if (!best || d < best.d) best = { s, d };
+/** Le misure adesso: mediana delle centraline valide vicine (entro 15 km e 250 m di dislivello), alla quota del comune. */
+function nearStations(data, maxKm = 15) {
+  if (!C.st || data.lat == null) return [];
+  return C.st.map((s) => ({ s, d: km(data, s) }))
+    .filter(({ s, d }) => s.t != null && d <= maxKm && (data.alt == null || s.quota == null || Math.abs(data.alt - s.quota) <= 250))
+    .sort((a, b) => a.d - b.d).slice(0, 3);
+}
+const med = (a) => { const v = a.filter((x) => x != null).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const dec1 = (v) => (v == null ? "–" : v.toFixed(1).replace(".", ",").replace(",0", ""));
+function measuresBox(data, today) {
+  const near = nearStations(data);
+  if (!near.length) return "";
+  const adj = (s, v) => (v == null ? null : v - 0.0065 * ((data.alt ?? s.quota ?? 0) - (s.quota ?? data.alt ?? 0)));
+  const ts = near.map(({ s }) => adj(s, s.t));
+  // se le centraline vicine non sono d'accordo si dice, invece di fare una media che non esiste
+  if (near.length >= 2 && Math.max(...ts) - Math.min(...ts) > 2.5) {
+    return `<section class="measure"><div class="ms-head">${STATION}<h2>Adesso, misurato</h2></div>
+      <p class="ms-note">Le centraline vicine non sono d'accordo tra loro (da ${dec1(Math.min(...ts))}° a ${dec1(Math.max(...ts))}°): può dipendere dal microclima di ognuna.</p>${stationsList(near)}</section>`;
   }
-  if (!best) return "";
-  const s = best.s, t = Date.parse(s.ora.replace("Z", ":00Z"));
-  const bits = [`<b>${String(s.t.toFixed(1)).replace(".", ",")}°</b>`];
-  if (s.umidita != null) bits.push(`umidità ${num(s.umidita)}%`);
-  if (s.pioggia_oggi != null) bits.push(`pioggia oggi ${mmText(s.pioggia_oggi)}`);
-  if (s.vento != null) bits.push(`vento ${num(s.vento)} km/h`);
-  return `<p class="station">${STATION}<span>Misurato alle ${esc(fClock.format(new Date(t)))} dalla centralina di ${esc(s.luogo || s.codice)}
-    (${best.d < 1 ? "meno di 1 km" : num(best.d) + " km"}): ${bits.join(", ")}. <a href="https://www.meteonetwork.it/" target="_blank" rel="noopener">MeteoNetwork</a></span></p>`;
+  const t = med(ts), lo = med(near.map(({ s }) => adj(s, s.tmin))), hi = med(near.map(({ s }) => adj(s, s.tmax)));
+  const rain = med(near.map(({ s }) => s.pioggia_oggi));
+  const first = near[0].s;
+  const latest = Math.max(...near.map(({ s }) => Date.parse(s.ora.replace("Z", ":00Z"))));
+  const facts = [];
+  if (lo != null && hi != null) facts.push(["Oggi finora", `minima ${dec1(lo)}°, massima ${dec1(hi)}°`]);
+  if (rain != null) facts.push(["Pioggia di oggi", mmText(rain)]);
+  if (first.vento != null) facts.push(["Vento", `${num(first.vento)} km/h${first.raffica ? `, raffiche ${num(first.raffica)}` : ""}`]);
+  if (first.umidita != null) facts.push(["Umidità", `${num(first.umidita)}%`]);
+  const d0 = data.giorni[0];
+  const fix = d0 && d0.data === today && d0.misure ? d0.misure : null;
+  const fixTxt = !fix ? "" : Math.abs(fix.scarto) < 0.5 ? "I modelli erano già in linea con le misure."
+    : `La previsione delle prossime ore è corretta di ${fix.scarto > 0 ? "+" : "−"}${dec1(Math.abs(fix.scarto))}° per allinearla alle misure; la correzione svanisce in qualche ora.`;
+  return `<section class="measure">
+    <div class="ms-head">${STATION}<h2>Adesso, misurato</h2><span class="ms-time">alle ${esc(fClock.format(new Date(latest)))}</span></div>
+    <div class="ms-body"><b class="ms-t">${dec1(t)}°</b><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>
+    ${fixTxt ? `<p class="ms-note">${esc(fixTxt)}</p>` : ""}
+    ${stationsList(near)}
+  </section>`;
+}
+function stationsList(near) {
+  return `<p class="ms-src">${near.length > 1 ? `Mediana di ${near.length} centraline` : "Centralina"}
+    <a href="https://www.meteonetwork.it/" target="_blank" rel="noopener">MeteoNetwork</a>: ${near.map(({ s, d }) => `${esc(s.nome)} (${d < 1 ? "meno di 1 km" : num(d) + " km"})`).join(", ")}.
+    Controllate ogni ora: guasti, sensori bloccati e centraline sempre diverse dalle vicine non vengono usate.</p>`;
 }
 const STATION = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="st-i"><path d="M12 3v18M8 21h8M12 6h6M12 10h4"/><circle cx="12" cy="3.5" r="1.2"/></svg>`;
 
@@ -1040,7 +1067,7 @@ function cityPage(data) {
     ${introCard()}
     ${snowBox(data)}
     ${hero(data, today)}
-    <div id="stationBox">${stationLine(data)}</div>
+    <div id="stationBox">${measuresBox(data, today)}</div>
     ${changesBlock(note)}
     ${fanChart(data, today)}
     <div id="detail">${detail(data, today)}</div>
@@ -1107,8 +1134,19 @@ function infoPage() {
     <p>Per i comuni sopra i 700 metri o vicini a un comprensorio sciistico c'è il riquadro "In montagna": zero termico, quota neve, neve fresca prevista,
       temperatura e vento a 1.500 metri e i comprensori vicini. La pagina <a href="#neve">Neve e piste</a> dice quanti comprensori, impianti e chilometri di piste sono aperti
       e quanta neve c'è a valle e in quota, dai bollettini dei comprensori raccolti da LiftRadar due volte al giorno (per ora Alpi centrali e orientali e Valle d'Aosta).</p>
-    <h2>Centraline e webcam</h2>
-    <p>Quando c'è una centralina della rete MeteoNetwork entro 12 km e a una quota simile, sotto la previsione di oggi vedi cosa misura adesso.
+    <h2>Centraline</h2>
+    <p>Ventaglio legge ogni ora le centraline della rete amatoriale MeteoNetwork. Una centralina può guastarsi, stare al sole o vicino a un muro,
+      avere il pluviometro intasato: per questo ogni misura passa dei controlli e chi non li supera non si usa. Si scartano i valori impossibili,
+      le misure vecchie di più di 90 minuti, le temperature lontane più di 4° dalla mediana delle centraline vicine (riportate alla stessa quota),
+      i salti improvvisi che le vicine non hanno, i sensori bloccati sullo stesso valore per 8 ore e le centraline che negli ultimi 3 giorni sono state
+      sempre più calde o più fredde delle vicine di oltre 2,5° (microclima o sensore esposto male: la misura può essere vera, ma non rappresenta la zona).
+      La pioggia ha controlli suoi: una centralina che segna pioggia quando intorno non piove, o zero quando intorno piove forte, non mostra la pioggia.</p>
+    <p>Con le centraline valide entro 15 km e a quota simile Ventaglio fa tre cose: ti mostra cosa misurano adesso (la mediana, se sono più di una);
+      corregge le prossime ore di oggi quando i modelli sbagliano la temperatura di adesso, con una correzione che svanisce in qualche ora; ogni giorno
+      confronta le massime e minime previste dai modelli con quelle misurate, zona per zona, per dirti chi ci prende di più vicino a te.
+      Le centraline si vedono anche sulla mappa del radar.</p>
+    <h2>Webcam</h2>
+    <p>
       Le webcam vicine vengono da Windy.com. Con il pulsante di condivisione accanto al nome del comune ottieni un'immagine con la previsione da mandare o pubblicare.</p>
     <h2>Preferiti</h2>
     <p>Con la stella accanto al nome aggiungi un comune ai preferiti: li ritrovi nella pagina iniziale e in cima alla pagina di ogni comune. Restano solo in questo browser.</p>
@@ -1159,7 +1197,20 @@ function sortedModels(t) {
   return Object.entries(t || {}).sort((a, b) => a[1].errore - b[1].errore);
 }
 /** Riquadro nella pagina della città: chi ci prende di più alla stazione più vicina. */
+function zoneRank(data) {
+  const z = data.classifica;
+  const t = z && z.anticipo && z.anticipo["1"];
+  const rows = t ? sortedModels(t) : [];
+  if (!rows.length) return "";
+  const [bid, b] = rows[0];
+  const others = rows.slice(1).map(([sid, m]) => `${SHORT[sid] || sid} ${dec(m.errore)}°`).join(", ");
+  return `<h3>Chi ci prende di più qui</h3><p>Negli ultimi ${z.giorni} giorni, confrontando le previsioni con ${z.centraline > 1 ? `${z.centraline} centraline` : "una centralina"} di questa zona,
+    il più preciso con un giorno di anticipo è <b>${SHORT[bid] || bid}</b>: sbaglia massime e minime in media di ${dec(b.errore)}°${others ? ` (${others})` : ""}.
+    <a href="#ia-contro-fisica">IA contro fisica</a></p>`;
+}
 function rankBox(data) {
+  const zr = zoneRank(data);
+  if (zr) return zr;
   const cl = C.rank;
   if (!cl) return `<h3>Chi ci prende di più</h3><p class="muted">…</p>`;
   const near = nearestStation(cl, data);
