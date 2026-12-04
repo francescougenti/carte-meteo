@@ -170,6 +170,12 @@ function chance(p, many) {
   return w[many ? 1 : 0];
 }
 const mmText = (v) => (v == null ? "" : v < 0.05 ? "0 mm" : v < 9.95 ? `${v.toFixed(1).replace(".", ",").replace(",0", "")} mm` : `${Math.round(v)} mm`);
+/** Neve fresca in cm dai mm d'acqua dei modelli: circa 1 cm per ogni mm (come nel riquadro In montagna). */
+const SNOW_CM = 1;
+const cmNum = (mm) => (mm * SNOW_CM < 1 ? "meno di 1" : `${Math.round(mm * SNOW_CM)}`);
+const cmText = (mm) => (mm == null ? "" : `${mm * SNOW_CM < 1 ? "meno di 1" : `circa ${Math.round(mm * SNOW_CM)}`} cm`);
+/** Neve pura (non mista): la quantità si dice in cm di neve invece che in mm. */
+const snowAmount = (code) => code === "neve" || code === "rovesci-neve";
 const at = (h) => (h % 24 === 0 ? "mezzanotte" : h === 1 ? "l'1" : `le ${h}`);
 /** Le ore di pioggia: "tra le 15 e le 18", "quasi tutto il giorno". */
 function hoursText(wins) {
@@ -196,7 +202,7 @@ function rainText(d, hours = true) {
   if (p == null || (p < 10 && !(r.mm >= 1))) return "";
   const [noun, many] = rainNoun(d);
   const parts = [`${noun} ${chance(p, many)}`];
-  if (p >= 25 && r.mm >= 0.1) parts.push(mmText(r.mm));
+  if (p >= 25 && r.mm >= 0.1) parts.push(noun === "Neve" ? cmText(r.mm) : mmText(r.mm));
   let wins = d.pioggia_ore;
   if (wins && d.data === romeDate()) {  // oggi contano solo le ore che devono ancora venire
     const now = hourNow();
@@ -276,7 +282,8 @@ function mountainBlock(d, data) {
     rows.push(["Zero termico", `${num(n.quota + 300)} m`]);
     if (p >= 25 && mm >= 1) rows.push(["Quota neve", `circa ${num(n.quota)} m`]);
   }
-  const here = SNOWY.includes(d.codice) ? mm * (d.codice === "pioggia-neve" ? 0.5 : 1) : 0;
+  // con la neve pura i cm a quota del comune sono già nella riga Neve sopra: qui solo per pioggia e neve
+  const here = d.codice === "pioggia-neve" ? mm * 0.5 : 0;
   if (here >= 1) rows.push([`Neve fresca a ${num(data.alt)} m`, `circa ${num(Math.round(here))} cm`]);
   if (n && p >= 25 && mm >= 1 && n.quota <= 2000) rows.push(["Neve fresca a 2.000 m", `circa ${num(Math.max(1, Math.round(mm)))} cm`]);
   if (q) {
@@ -660,7 +667,7 @@ function fanChart(data, today) {
       <span class="c-max">${deg(d.max)}</span>
       <span class="c-plot"></span>
       <span class="c-min">${deg(d.min)}</span>
-      <span class="c-rain${p != null && p >= 50 ? " wet" : p != null && p >= 25 ? " maybe" : ""}"><i style="height:${p == null ? 0 : Math.max(2, (p / 100) * 24)}px"></i>${showMm ? `<b>${mmText(mm).replace(" mm", "")}</b><small>mm</small>` : ""}</span>
+      <span class="c-rain${p != null && p >= 50 ? " wet" : p != null && p >= 25 ? " maybe" : ""}"><i style="height:${p == null ? 0 : Math.max(2, (p / 100) * 24)}px"></i>${showMm ? (rainNoun(d)[0] === "Neve" ? `<b>${mm * SNOW_CM < 1 ? "&lt;1" : Math.round(mm * SNOW_CM)}</b><small>cm</small>` : `<b>${mmText(mm).replace(" mm", "")}</b><small>mm</small>`) : ""}</span>
       <span class="c-state">${fan(st, 34)}</span>
     </button>`;
   }).join("");
@@ -832,19 +839,19 @@ function hoursBlock(d, today) {
       <span class="h-h">${isNow ? "Ora" : step === 1 ? h : String(h).padStart(2, "0") + ":00"}</span>
       ${icon(code, 30, !!night)}
       <span class="h-t" style="transform:translateY(${(-lift).toFixed(1)}px)">${deg(t)}</span>
-      <span class="h-r" title="${esc(mmText(mm))}"><i style="height:${Math.min(22, rate >= 0.1 ? 3 + (rate / 4) * 19 : 0).toFixed(1)}px"></i><small>${mm >= 0.1 ? mmText(mm).replace(" mm", "") : ""}</small></span>
+      <span class="h-r" title="${esc(code === "neve" ? `${dec1((mm || 0) * SNOW_CM)} cm di neve` : mmText(mm))}"><i style="height:${Math.min(22, rate >= 0.1 ? 3 + (rate / 4) * 19 : 0).toFixed(1)}px"></i><small>${mm >= 0.1 ? (code === "neve" ? dec1(mm * SNOW_CM) : mmText(mm).replace(" mm", "")) : ""}</small></span>
       ${wind}${waves ? `<span class="h-s" title="Onde ${swh == null ? "–" : mText(swh)}">${swh == null ? "" : swh.toFixed(1).replace(".", ",")}</span>` : ""}
     </li>`;
   }).join("");
   const sun = d.alba ? `<span class="sun">Alba ${d.alba.replace(/^0/, "")}, tramonto ${d.tramonto.replace(/^0/, "")}</span>` : "";
   return `<div class="hours"><div class="h-head"><h3>${step === 1 ? "Ora per ora" : "Ogni 3 ore"}</h3>${sun}</div>
     <ol class="h-strip${waves ? " sea" : ""}" aria-label="${step === 1 ? "Previsione ora per ora" : "Previsione ogni 3 ore"}">${cells}</ol>
-    <p class="h-note">Millimetri di pioggia ${step === 1 ? "nell'ora" : "nelle 3 ore"}, vento in km/h${waves ? ", onde in metri" : ""}.</p></div>`;
+    <p class="h-note">${rows.some((r) => r[6] === "neve" && r[2] >= 0.1) ? "Neve in cm e pioggia in mm" : "Millimetri di pioggia"} ${step === 1 ? "nell'ora" : "nelle 3 ore"}, vento in km/h${waves ? ", onde in metri" : ""}.</p></div>`;
 }
 function fasceBlock(d) {
   const fasce = (d.fasce || []).map((f, k) => f ? `<li>${icon(f.codice, 30, k === 0 || k === 3)}
       <span class="f-name">${FASCE[k]}</span><span class="f-t">${deg(f.t)}</span>
-      <span class="f-p${f.p != null && f.p >= 50 ? " wet" : ""}">${f.p == null ? "" : f.mm >= 0.1 && f.p >= 25 ? mmText(f.mm) : ""}</span></li>` : "").join("");
+      <span class="f-p${f.p != null && f.p >= 50 ? " wet" : ""}">${f.p == null ? "" : f.mm >= 0.1 && f.p >= 25 ? (snowAmount(f.codice) ? cmText(f.mm).replace("circa ", "") : mmText(f.mm)) : ""}</span></li>` : "").join("");
   if (!fasce) return "";
   return `<div class="hours"><div class="h-head"><h3>Durante il giorno</h3>${d.alba ? `<span class="sun">Alba ${d.alba.replace(/^0/, "")}, tramonto ${d.tramonto.replace(/^0/, "")}</span>` : ""}</div>
     <ul class="fasce" aria-label="Fasce della giornata">${fasce}</ul>
@@ -1083,7 +1090,7 @@ async function drawCard(data) {
     const p = d.pioggia?.p ?? 0;
     g.font = F(600, 24); g.fillStyle = p >= 50 ? rain : muted;
     const [noun, many] = rainNoun(d, data);
-    g.fillText(p >= 25 && d.pioggia?.mm >= 0.1 ? mmText(d.pioggia.mm) : p >= 25 ? `${noun.toLowerCase()} ${chance(p, many)}` : "asciutto", cx, 1140);
+    g.fillText(p >= 25 && d.pioggia?.mm >= 0.1 ? (noun === "Neve" ? cmText(d.pioggia.mm).replace("circa ", "") : mmText(d.pioggia.mm)) : p >= 25 ? `${noun.toLowerCase()} ${chance(p, many)}` : "asciutto", cx, 1140);
     await img(fan(d.incertezza?.stato || "quasi", 40), cx - 30, 1150, 60);
     g.textAlign = "left";
   }
