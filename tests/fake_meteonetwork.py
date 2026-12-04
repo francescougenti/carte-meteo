@@ -17,7 +17,7 @@ from meteo import citta, luoghi, stazioni, verifica_zone  # noqa: E402
 
 UTC = dt.timezone.utc
 NOW = F.LAST + dt.timedelta(hours=5, minutes=10)
-FAULTS = {37: "fuori scala", 31: "più calda di 6°", 29: "vecchia", 23: "sempre +3° (microclima)", 41: "bloccata",
+FAULTS = {59: "senza termometro (non è un guasto)", 61: "igrometro rotto (solo umidità nascosta)", 37: "fuori scala", 31: "più calda di 6°", 29: "vecchia", 23: "sempre +3° (microclima)", 41: "bloccata",
           43: "pioggia isolata", 47: "pluviometro fermo", 53: "salto all'ultima ora"}
 
 
@@ -67,8 +67,9 @@ def obs(s, t, last):
     elif f == 53 and last:
         temp += 8
     return {"station_code": s["code"], "name": s["name"], "latitude": f"{s['lat']:.5f}", "longitude": f"{s['lon']:.5f}",
-            "altitude": s["alt"], "temperature": f"{temp:.1f}", "current_tmin": f"{min(temps + [temp]):.1f}",
-            "current_tmax": f"{max(temps + [temp]):.1f}", "rh": "72", "daily_rain": f"{rain:.1f}", "rain_rate": "0",
+            "altitude": s["alt"], "temperature": None if f == 59 else f"{temp:.1f}",
+            "current_tmin": f"{min(temps + [temp]):.1f}", "current_tmax": f"{max(temps + [temp]):.1f}",
+            "rh": "1" if f == 61 else "72", "daily_rain": f"{rain:.1f}", "rain_rate": "0",
             "wind_speed": f"{(x['u10'] ** 2 + x['v10'] ** 2) ** 0.5 * 3.6:.0f}", "wind_direction_degree": "200",
             "observation_time_utc": when.strftime("%Y-%m-%d %H:%M:%S")}
 

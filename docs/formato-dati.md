@@ -162,7 +162,9 @@ Esiste solo se il repository ha il segreto `MNW_TOKEN` (token BULK). `formato` 2
 - `campi`: `codice`, `nome`, `lat`, `lon`, `quota`, `t` (°C), `tmin` e `tmax` di oggi finora, `umidita` (%), `pioggia_oggi` (mm),
   `intensita` (mm/h), `vento` e `raffica` (km/h), `dir` (gradi), `ora` (UTC), `affidabilita` (% di ore valide negli ultimi 3 giorni);
   `stazioni`: una riga per centralina in quell'ordine. `pioggia_oggi` è vuota se la pioggia non ha passato i suoi controlli.
-- `controlli`: centraline `ricevute`, `valide`, `pioggia_nascosta` e quante sono state `scartate` per ogni motivo
+- `controlli`: centraline `ricevute`, `senza_temperatura` (trasmettono solo pioggia, vento o minima e massima: non sono guasti),
+  `con_temperatura`, `valide`, `pioggia_nascosta`, `sensori_nascosti` (umidità, vento o pioggia impossibili: si nasconde solo quel valore)
+  e quante sono state `scartate` per ogni motivo
   (valori impossibili, misura vecchia, diversa dalle vicine, lontanissima dal modello, salto improvviso, sensore bloccato,
   scarto costante dalle vicine, poco affidabile).
 

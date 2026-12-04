@@ -169,7 +169,7 @@ window.Radar = {
       R.stData = d;
       const box = root.querySelector("#rStBox");
       box.hidden = false;
-      root.querySelector("#rStNote").innerHTML = `${d.stazioni.length} centraline <a href="https://www.meteonetwork.it/" target="_blank" rel="noopener">MeteoNetwork</a> valide su ${d.controlli?.ricevute ?? "?"}: le altre sono state scartate dai controlli (guasti, sensori bloccati, misure vecchie o sempre diverse dalle vicine).`;
+      root.querySelector("#rStNote").innerHTML = `${d.stazioni.length} centraline <a href="https://www.meteonetwork.it/" target="_blank" rel="noopener">MeteoNetwork</a> valide su ${d.controlli?.con_temperatura ?? d.controlli?.ricevute ?? "?"} che misurano la temperatura: le altre sono state scartate dai controlli (guasti, sensori bloccati, misure vecchie o sempre diverse dalle vicine).`;
       const cb = root.querySelector("#rSt");
       try { cb.checked = localStorage.getItem("ventaglio.radarCentraline") === "1"; } catch (e) { /* niente */ }
       if (cb.checked) window.Radar.stations(true);

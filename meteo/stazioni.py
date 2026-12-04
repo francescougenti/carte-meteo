@@ -114,19 +114,35 @@ def chord(km_):
     return 2 * np.sin(km_ / 6371.0 / 2)
 
 
-def in_range(s):
-    t, rh, w, r = s["t"], s["umidita"], s["vento"], s["pioggia_oggi"]
-    if t is None or not -35 <= t <= 47:
-        return False
-    if rh is not None and not 2 <= rh <= 100:
-        return False
-    if w is not None and not 0 <= w <= 200:
-        return False
-    if r is not None and not 0 <= r <= 400:
-        return False
+SKIP = ("senza_t", "fuori_scala", "vecchia")  # scarti che non dicono nulla sull'affidabilità della centralina
+
+
+def range_reason(s):
+    """La temperatura decide se la centralina si usa: senza, o con valori impossibili, resta fuori."""
+    t = s["t"]
+    if t is None:
+        return "senza_t"  # molte centraline trasmettono solo pioggia, vento e minima/massima: non è un guasto
+    if not -35 <= t <= 47:
+        return "fuori_scala"
     if s["tmin"] is not None and s["tmax"] is not None and s["tmin"] > s["tmax"] + 0.1:
-        return False
-    return True
+        return "fuori_scala"
+    return None
+
+
+def hide_bad_sensors(s):
+    """Un sensore secondario con valori impossibili nasconde solo quel valore, non tutta la centralina."""
+    hidden = 0
+    for keys, lo, hi in ((("umidita",), 2, 100), (("vento", "raffica"), 0, 200), (("pioggia_oggi", "intensita"), 0, 400)):
+        v = s[keys[0]]
+        if v is not None and not lo <= v <= hi:
+            for k in keys:
+                s[k] = None
+            hidden += 1
+    if s["raffica"] is not None and not 0 <= s["raffica"] <= 250:
+        s["raffica"], hidden = None, hidden + 1
+    if s["intensita"] is not None and not 0 <= s["intensita"] <= 500:
+        s["intensita"], hidden = None, hidden + 1
+    return hidden
 
 
 # --------------------------------------------------------------------------------------
@@ -252,9 +268,8 @@ def quality(st, hist, now):
     reason = [None] * n
     fresh = [s["ora"] is not None and (now - s["ora"]).total_seconds() <= FRESH_MIN * 60 for s in st]
     for i, s in enumerate(st):
-        if not in_range(s):
-            reason[i] = "fuori_scala"
-        elif not fresh[i]:
+        reason[i] = range_reason(s)
+        if reason[i] is None and not fresh[i]:
             reason[i] = "vecchia"
     pts = xyz(np.array([s["lat"] for s in st]), np.array([s["lon"] for s in st]))
     tree = cKDTree(pts)
@@ -264,7 +279,7 @@ def quality(st, hist, now):
     for _ in range(2):  # due giri: una centralina rotta non deve sporcare il confronto delle vicine
         new_use = list(use)
         for i in range(n):
-            if reason[i] in ("fuori_scala", "vecchia"):
+            if reason[i] in SKIP:
                 continue
             med, mad, k = neighbors_median(i, st, tree, pts, use)
             if med is None:
@@ -277,7 +292,7 @@ def quality(st, hist, now):
         use = new_use
     T, D, V, OK = hist["t"], hist["dev"], hist["vic"], hist["ok"]
     for i, s in enumerate(st):
-        if reason[i] in ("fuori_scala", "vecchia"):
+        if reason[i] in SKIP:
             continue
         T[i, -1], D[i, -1], V[i, -1] = s["t"], dev[i], vic[i]
         if reason[i] is not None:
@@ -298,7 +313,7 @@ def quality(st, hist, now):
             reason[i] = "scarto"
             continue
     for i in range(n):
-        if reason[i] not in ("fuori_scala", "vecchia"):
+        if reason[i] not in SKIP:
             OK[i, -1] = 1 if reason[i] is None else 0
     for i in range(n):
         if reason[i] is None:
@@ -317,6 +332,7 @@ def update(public, log=print, now=None):
     if not st:
         log("Centraline MeteoNetwork: nessuna stazione nella risposta")
         return None
+    sensors_hidden = sum(hide_bad_sensors(s) for s in st)
     hour_now = int(now.timestamp() // 3600)
     old = load_history(public)
     codes = [s["codice"] for s in st]
@@ -347,14 +363,17 @@ def update(public, log=print, now=None):
         out.append([None if o[k] is None else (round(o[k], 1) if isinstance(o[k], float) else o[k]) for k in CAMPI])
     counts = {}
     for r in reason:
-        if r:
+        if r and r != "senza_t":
             counts[r] = counts.get(r, 0) + 1
+    no_t = reason.count("senza_t")
     save_history(public, codes, hours, hist)
     citta.write_json(os.path.join(public, "data", "stazioni.json"), dict(
         formato=2, aggiornato=now.strftime("%Y-%m-%dT%H:%M:%SZ"), campi=CAMPI, stazioni=out,
-        controlli=dict(ricevute=len(st), valide=len(out), pioggia_nascosta=rain_hidden,
+        controlli=dict(ricevute=len(st), senza_temperatura=no_t, con_temperatura=len(st) - no_t, valide=len(out),
+                       pioggia_nascosta=rain_hidden, sensori_nascosti=sensors_hidden,
                        scartate={MOTIVI[k]: v for k, v in sorted(counts.items(), key=lambda x: -x[1])}),
         fonte="MeteoNetwork, rete di stazioni meteo amatoriali (dati CC BY 4.0)", link="https://www.meteonetwork.it/"))
-    log(f"Centraline MeteoNetwork: {len(out)} valide su {len(st)} "
-        f"({', '.join(f'{v} {k}' for k, v in counts.items()) or 'nessuna scartata'})")
+    log(f"Centraline MeteoNetwork: {len(out)} valide su {len(st) - no_t} con la temperatura "
+        f"({', '.join(f'{v} {k}' for k, v in counts.items()) or 'nessuna scartata'}); "
+        f"{no_t} senza temperatura, {sensors_hidden} sensori secondari nascosti, pioggia nascosta in {rain_hidden}")
     return out
