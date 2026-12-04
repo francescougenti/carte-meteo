@@ -1,0 +1,25 @@
+name: Sonda webcam Windy (solo sviluppo)
+on:
+  push:
+    branches: [sonda]
+permissions:
+  contents: write
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Webcam con il player
+        run: |
+          mkdir out && cd out
+          curl -s -H "x-windy-api-key: SOFuYqgtnpckeOpwCryAEGrLkQm1F6I3" \
+            "https://api.windy.com/webcams/api/v3/webcams?nearby=45.737,7.320,30&include=images,location,urls,player&limit=4&lang=it" -o aosta.json
+          python3 -c "import json;d=json.load(open('aosta.json'));w=d['webcams'][0];print(json.dumps({k:w.get(k) for k in ('player','urls','images')},indent=1))"
+          id=$(python3 -c "import json;print(json.load(open('aosta.json'))['webcams'][0]['webcamId'])")
+          curl -s -D emb.h -o emb.html "https://webcams.windy.com/webcams/public/embed/player/$id/day" || true
+          head -20 emb.h; grep -io 'x-frame-options[^\r]*\|frame-ancestors[^\r;]*' emb.h || echo "nessun blocco iframe nelle intestazioni"
+          grep -o 'href="[^"]*windy.com[^"]*"' emb.html | head -5
+      - name: Pubblica su anteprima
+        run: |
+          cd out && git init -q && git checkout -q -b anteprima && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Sonda webcam"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" anteprima
