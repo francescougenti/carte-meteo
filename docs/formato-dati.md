@@ -52,6 +52,7 @@ Previsione completa di un luogo.
 | Campo | Contenuto |
 |---|---|
 | `id`, `nome`, `altro`, `provincia`, `sigla`, `regione`, `lat`, `lon`, `alt` | il luogo (`altro`: nome nell'altra lingua, per esempio Bozen) |
+| `capoluogo` | `true` per i capoluoghi di provincia, `false` per le altre località calcolate nel loro punto (Ostuni) |
 | `mare_km` | distanza del centro dalla costa in km, solo se entro 12 km (comuni "sul mare") |
 | `aggiornato` | quando è stata calcolata questa previsione |
 | `corse` | corsa usata per ogni modello |

@@ -900,7 +900,7 @@ def build(public, now=None, log=print):
         path = os.path.join(public, "data", "citta" if is_city else "celle", f"{p['id']}.json")
         old = read_json(path)
         head = (dict(id=p["id"], nome=p["name"], altro=p["alt_name"], provincia=p["provincia"], sigla=p["sigla"],
-                     regione=p["regione"], mare_km=near_sea.get(p["id"])) if is_city
+                     regione=p["regione"], capoluogo=p["capoluogo"], mare_km=near_sea.get(p["id"])) if is_city
                 else dict(id=p["id"], comuni=len(p["comuni"])))
         data = dict(formato=FORMAT, **head, lat=p["lat"], lon=p["lon"], alt=p["alt"], aggiornato=iso(now), corse=runs,
                     membri=members, giorni=days, classifica=zrank.get(p["id"]),

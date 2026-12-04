@@ -213,6 +213,11 @@
 .h-w{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:var(--muted);font-variation-settings:"wdth" 85}
 .h-w.strong{color:var(--ink);font-weight:700}
 .w-arr{fill:currentColor}
+.facts dd.with-pic{display:flex;align-items:center;gap:6px}
+.compass{flex:none}
+.compass .cp-ring{fill:none;stroke:var(--rule-strong);stroke-width:1.5}
+.compass .cp-n{stroke:var(--muted);stroke-width:2;stroke-linecap:round}
+.compass .cp-arr{fill:currentColor}
 .h-note{margin:4px 0 0;font-size:12.5px;color:var(--muted)}
 .more{margin:18px 0 0;border-top:1px solid var(--rule);padding-top:10px}
 .more summary{cursor:pointer;font-weight:600;font-size:15.5px;padding:6px 0;color:var(--alta);list-style-position:inside}
