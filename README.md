@@ -87,6 +87,15 @@ Le corse ECMWF delle 06 e 18 UTC arrivano solo a +144 h. In quel caso le scadenz
 4. Vai in **Actions → Aggiorna carte meteo → Run workflow** per far partire subito il primo aggiornamento. Poi riparte da solo.
 5. Il sito è su `https://TUO-UTENTE.github.io/NOME-REPOSITORY/`.
 
+### Carte su Cloudflare (per non fermarsi a 1 GB)
+
+Con due segreti (**Settings → Secrets and variables → Actions**) le immagini delle carte vanno su Cloudflare Pages, gratis, e su GitHub restano pagine e dati:
+
+- `CLOUDFLARE_API_TOKEN`: una chiave con il solo permesso **Account → Cloudflare Pages → Edit**
+- `CLOUDFLARE_ACCOUNT_ID`: il codice dell'account, cioè la parte dopo `dash.cloudflare.com/` nell'indirizzo del pannello
+
+Se ne occupa `meteo/pubblica.py`: crea il progetto `ventaglio-carte` al primo giro, carica solo le carte cambiate, controlla che rispondano e scrive il loro indirizzo nel manifest (`maps_base`). Se il caricamento non riesce, restano online le carte di prima. Senza i segreti le carte restano dentro il sito.
+
 Se un aggiornamento non riesce, GitHub te lo segnala per email e alla corsa successiva riprova da solo.
 
 ## Personalizzare
@@ -121,7 +130,8 @@ Per provare solo "La tua città", `tests/fake_campioni.py /tmp/pub` simula tre g
 
 ## Limiti
 
-- GitHub Pages ammette siti fino a 1 GB. Con tutti i modelli il sito occupa circa 750–850 MB (immagini WebP senza perdita a 96 colori): per questo AIFS e ICON-EU hanno solo due aree. Il registro di ogni aggiornamento riporta lo spazio occupato e avvisa sopra i 950 MB.
+- GitHub Pages ammette siti fino a 1 GB. Con tutti i modelli le carte occupano circa 780 MB (8.000 immagini WebP senza perdita a 96 colori, già al minimo: AVIF e WebP con perdita pesano di più o si sgranano) e il resto circa 40 MB. Con le carte su Cloudflare il limite diventa di 20.000 file; il registro avvisa sopra i 18.000.
+- Cloudflare consiglia Workers per i progetti nuovi: se un giorno Pages chiudesse, cambia solo `carica()` in `meteo/pubblica.py`.
 - ARPEGE (Météo-France) non è incluso: l'archivio aperto di Météo-France al momento delle prove non conteneva i file delle corse.
 - GitHub può ritardare di qualche minuto i controlli programmati nelle ore di punta.
 - I controlli programmati si sospendono dopo 60 giorni senza commit. Il workflow lo evita facendo un commit vuoto ogni 40 giorni.

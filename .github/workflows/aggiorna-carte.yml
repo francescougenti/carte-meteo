@@ -119,6 +119,19 @@ jobs:
           path: public
           key: carte-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Carte su Cloudflare
+        # dopo il salvataggio della cache, che deve contenere le carte; senza i segreti non fa nulla
+        id: carte
+        if: steps.sito.outputs.ok == 'true'
+        continue-on-error: true   # se non riesce restano online le carte di prima
+        env:
+          METEO_SITE_URL: ${{ needs.controlla.outputs.sito }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python -m meteo.pubblica --public public
+          du -sh public
+
       - name: Prepara la pubblicazione
         id: up1
         if: steps.sito.outputs.ok == 'true' && needs.controlla.outputs.sito != ''
@@ -163,10 +176,17 @@ jobs:
           echo "::error::Carte non generate per: ${{ steps.build.outputs.errors }} (le altre sono state pubblicate)"
           exit 1
 
+      - name: Segnala le carte non arrivate su Cloudflare
+        if: steps.carte.outcome == 'failure'
+        run: |
+          echo "::error::Carte nuove non caricate su Cloudflare: il sito resta con quelle di prima (dettagli nel passo 'Carte su Cloudflare')"
+          exit 1
+
   pubblica:
     # job separato per la pubblicazione: se GitHub ha un problema qui, le carte sono comunque generate e salvate
     needs: genera
-    if: needs.genera.outputs.pronto == 'true'
+    # !cancelled(): se un modello o Cloudflare ha dato errore, il resto si pubblica lo stesso
+    if: ${{ !cancelled() && needs.genera.outputs.pronto == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:

@@ -722,7 +722,7 @@ function chartFor(id, iso) {
     const run = new Date(st.run).toISOString().slice(0, 13).replace(/[-T]/g, "");
     const lead = Math.round((Date.parse(iso) - Date.parse(m.run)) / 36e5);
     const label = ((M.charts || []).find((c) => c.id === id) || {}).label || id;
-    return { url: `maps/${mid}/italia/${id}/${String(st.h).padStart(3, "0")}.${m.ext || "png"}?r=${run}`,
+    return { url: `${M.maps_base || ""}maps/${mid}/italia/${id}/${String(st.h).padStart(3, "0")}.${m.ext || "png"}?r=${run}`,
       hash: `#carte/${mid}/italia/${id}/${lead}`, label, model: m.short || mid };
   }
   return null;

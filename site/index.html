@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="citta.css?v=15">
+<link rel="stylesheet" href="citta.css?v=16">
 <style>
 :root{
   --paper:#E9EEF1;      /* fondo: il grigio-azzurro dei mari sulle carte */
@@ -300,8 +300,8 @@ footer a{color:inherit}
   Gli orari dei modelli sono in UTC (ora italiana = UTC+1, UTC+2 con l'ora legale). Il sito controlla le nuove corse ogni ora e si aggiorna da solo.
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="citta.js?v=15"></script>
-<script src="radar.js?v=15"></script>
+<script src="citta.js?v=16"></script>
+<script src="radar.js?v=16"></script>
 
 <script>
 (() => {
@@ -342,6 +342,11 @@ async function fetchManifest() {
   if (!r.ok) throw new Error(r.status);
   const m = await r.json();
   m.ensembles = m.ensembles || {};
+  if (m.maps_base && !document.querySelector(`link[href="${m.maps_base}"]`)) {  // le carte stanno su un altro indirizzo: collegamento pronto
+    const l = document.createElement("link");
+    l.rel = "preconnect"; l.href = m.maps_base;
+    document.head.append(l);
+  }
   return m;
 }
 async function getJSON(u) {
@@ -397,7 +402,7 @@ function timeline() {
              has: list.some((s) => s.charts.has(keyOf(s.pane))) };
   });
 }
-const url = (s) => `maps/${s.id}/${S.region}/${keyOf(s.pane)}/${pad3(s.h)}.${src(s.pane).ext || "png"}?r=${runId(s.run)}`;
+const url = (s) => `${S.m.maps_base || ""}maps/${s.id}/${S.region}/${keyOf(s.pane)}/${pad3(s.h)}.${src(s.pane).ext || "png"}?r=${runId(s.run)}`;
 
 function img(u) {
   let im = cache.get(u);

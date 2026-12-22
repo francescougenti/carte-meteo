@@ -396,8 +396,6 @@ def main(argv=None):
         log(f"::warning::Piste da sci non aggiornate: {e}")
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(a.public) for f in fs) / 1e6
     log(f"Spazio occupato dal sito: {size:.0f} MB")
-    if size > 950:
-        log("::warning::Il sito supera 950 MB: GitHub Pages accetta al massimo 1 GB")
     gh_output(updated="true" if updated else "false", models=",".join(updated), errors=",".join(errors))
     return 0
 

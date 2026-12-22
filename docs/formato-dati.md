@@ -8,6 +8,12 @@ Orari: istanti in UTC nel formato `2026-11-12T06:00:00Z`; giorni come date `2026
 I giorni sono quelli del calendario italiano; le quantità giornaliere coprono le 24 ore UTC di quella data
 (circa un'ora prima dell'ora italiana). Temperature in °C, pioggia in mm, vento in km/h, quote in metri.
 
+## `data/manifest.json`
+
+Modelli, scadenze e carte disponibili. L'immagine di una carta è
+`<maps_base>maps/<modello>/<area>/<carta>/<scadenza a 3 cifre>.<ext>`: `maps_base` è l'indirizzo delle carte pubblicate
+con quel manifest (cambia a ogni aggiornamento delle carte); se manca, le carte sono nel sito stesso.
+
 ## Capoluoghi, zone e comuni
 
 - I capoluoghi di provincia e le località dei meteogrammi hanno una previsione calcolata nel loro punto: `data/citta/<id>.json`.

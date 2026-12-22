@@ -1,12 +1,12 @@
 /* Ventaglio: il sito si apre anche offline, con l'ultima previsione scaricata.
    - pagine, stili e script: subito dalla memoria, aggiornati in sottofondo
    - dati (data/): prima dalla rete, dalla memoria solo se la rete manca (gli elenchi dei luoghi una volta per versione)
-   - carte (maps/): dalla memoria se già viste, al massimo le ultime 80 */
-const SHELL = "ventaglio-pagine-v15";
+   - carte (maps/, sul sito o su Cloudflare): dalla memoria se già viste, al massimo le ultime 80 */
+const SHELL = "ventaglio-pagine-v16";
 const DATA = "ventaglio-dati-v1";
 const MAPS = "ventaglio-carte-v1";
 // gli script hanno la versione nell'indirizzo (?v=): una pagina nuova non può mai prendere uno script vecchio
-const SHELL_FILES = ["./", "citta.js?v=15", "citta.css?v=15", "radar.js?v=15", "icona.svg", "vendor/chart.umd.js", "manifest.webmanifest"];
+const SHELL_FILES = ["./", "citta.js?v=16", "citta.css?v=16", "radar.js?v=16", "icona.svg", "vendor/chart.umd.js", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   // "reload": si scaricano davvero dal sito, non dalla memoria del browser (altrimenti può restare un file vecchio)
@@ -24,10 +24,11 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  if (url.hostname.endsWith(".pages.dev") && url.pathname.startsWith("/maps/")) return e.respondWith(cacheFirst(req, url));
   if (url.origin !== self.location.origin) return;
   if (/\/data\/citta\/(comuni|localita)\.json$/.test(url.pathname) && url.searchParams.has("v")) e.respondWith(listOnce(req));
   else if (url.pathname.includes("/data/")) e.respondWith(networkFirst(req));
-  else if (url.pathname.includes("/maps/")) e.respondWith(cacheFirst(req));
+  else if (url.pathname.includes("/maps/")) e.respondWith(cacheFirst(req, url));
   else e.respondWith(staleWhileRevalidate(req));
 });
 
@@ -69,13 +70,16 @@ async function listOnce(req) {
   }
 }
 
-async function cacheFirst(req) {
+// ogni aggiornamento delle carte ha un indirizzo nuovo, ma la stessa carta della stessa corsa (?r=) è sempre uguale:
+// in memoria si tiene senza l'indirizzo, così non si riscarica e si vede anche offline
+async function cacheFirst(req, url) {
   const cache = await caches.open(MAPS);
-  const hit = await cache.match(req);
+  const key = new URL(url.pathname.slice(url.pathname.indexOf("/maps/") + 1) + url.search, self.registration.scope).toString();
+  const hit = await cache.match(key);
   if (hit) return hit;
-  const res = await fetch(req);
+  const res = await fetch(url.origin === self.location.origin ? req : new Request(req.url, { mode: "cors", credentials: "omit" }));
   if (res.ok) {
-    await cache.put(req, res.clone());
+    await cache.put(key, res.clone());
     const keys = await cache.keys();
     for (const k of keys.slice(0, Math.max(0, keys.length - 80))) await cache.delete(k);
   }
