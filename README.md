@@ -135,7 +135,8 @@ Per provare solo "La tua città", `tests/fake_campioni.py /tmp/pub` simula tre g
 - GFS: NOAA/NCEP, dati di pubblico dominio.
 - GEFS: NOAA/NCEP, dati di pubblico dominio.
 - ECMWF IFS, AIFS ed ENS: [ECMWF Open Data](https://www.ecmwf.int/en/forecasts/datasets/open-data), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Le carte sono un'elaborazione grafica di questo sito, non prodotti ufficiali ECMWF.
-- ICON-EU: [Deutscher Wetterdienst](https://opendata.dwd.de/), open data.
+- ICON-EU: [Deutscher Wetterdienst](https://opendata.dwd.de/), open data. Dal 1° dicembre 2026 DWD pubblica solo la griglia originale a triangoli
+  (`/weather/nwp/v1/m/icon-eu/`): `meteo/triangoli.py` la riporta sulla griglia regolare delle carte. Vale anche per AICON e ICON globale.
 - Grafici dei meteogrammi: [Chart.js](https://www.chartjs.org/) (licenza MIT), incluso in `site/vendor`.
 - Radar della pioggia (prodotto SRI) e bollettino di criticità: [Dipartimento della Protezione Civile](https://github.com/pcm-dpc), licenza CC BY 4.0.
 - Onde: modello d'onda ECMWF (Open Data, CC BY 4.0). Comprensori sciistici: [LiftRadar](https://liftradar.eu), dai bollettini dei comprensori; pericolo valanghe AINEVA ed Euregio.

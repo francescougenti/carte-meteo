@@ -5,6 +5,8 @@ import tempfile
 import eccodes
 import numpy as np
 
+from . import triangoli
+
 LAT_MIN = -15.0  # tutte le aree sono nell'emisfero nord: si scarta il resto per risparmiare memoria
 
 
@@ -28,9 +30,24 @@ def decode(msg, sub=0):
     return _grid(h)
 
 
+def values(h):
+    """Valori di un messaggio e dove mancano."""
+    vals = eccodes.codes_get_values(h).astype(np.float32)
+    missing = vals == eccodes.codes_get(h, "missingValue") if eccodes.codes_get(h, "bitmapPresent") else np.zeros(vals.shape, bool)
+    return vals, missing
+
+
 def _grid(h):
     try:
         g = lambda k: eccodes.codes_get(h, k)  # noqa: E731
+        if g("gridType") == "unstructured_grid":  # ICON: valori al centro di triangoli
+            vals, missing = values(h)
+            if g("shortName") == "HZEROCL":
+                missing |= vals < 0  # -999 dove fa sotto zero già al suolo
+                vals[missing] = 0.0
+            elif missing.any():
+                vals[missing] = np.nan
+            return triangoli.regrid(vals, g("numberOfGridUsed"), g("uuidOfHGrid"))
         ni, nj = g("Ni"), g("Nj")
         lat1, lat2 = g("latitudeOfFirstGridPointInDegrees"), g("latitudeOfLastGridPointInDegrees")
         lon1 = g("longitudeOfFirstGridPointInDegrees")
