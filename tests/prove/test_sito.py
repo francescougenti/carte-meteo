@@ -58,7 +58,11 @@ class Sito(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
 
+<<<<<<< HEAD
     def page(self, hash_="", device=PHONE, sw=False):
+=======
+    def page(self, hash_="", device=PHONE, sw=False, slow=False):
+>>>>>>> origin/main
         ctx = self.browser.new_context(**device, service_workers="allow" if sw else "block", locale="it-IT", timezone_id="Europe/Rome")
         self.addCleanup(ctx.close)
         self.outside, self.errors = [], []
@@ -74,6 +78,11 @@ class Sito(unittest.TestCase):
         p = ctx.new_page()
         p.set_default_timeout(15000)
         p.on("pageerror", lambda e: self.errors.append(str(e)))
+<<<<<<< HEAD
+=======
+        if slow:  # rete da telefono: i salti della pagina si vedono solo se i pezzi arrivano uno alla volta
+            ctx.new_cdp_session(p).send("Network.emulateNetworkConditions", dict(offline=False, latency=120, downloadThroughput=400000, uploadThroughput=100000))
+>>>>>>> origin/main
         p.goto(self.url + hash_)
         p.wait_for_function("!document.body.classList.contains('attesa')")
         return p
@@ -116,6 +125,17 @@ class Sito(unittest.TestCase):
         for word in ("Madonna di Campiglio", "Neve al suolo", "Neve in cima", "107 cm", "17 su 21"):
             self.assertIn(word, t)
 
+<<<<<<< HEAD
+=======
+    def test_link_di_un_paese_e_leggero(self):
+        """Aprire un comune o una frazione non deve scaricare gli elenchi interi, che servono solo alla ricerca."""
+        for h, name in (("#citta/pinzolo/madonna-di-campiglio", "Madonna di Campiglio"), ("#citta/ponte-di-legno", "Ponte di Legno")):
+            p = self.page(h)
+            self.assertIn(name, p.inner_text("#cityview h1"))
+            got = p.evaluate("performance.getEntriesByType('resource').map((e) => e.name)")
+            self.assertFalse([u for u in got if "comuni.json" in u or "localita.json" in u])
+
+>>>>>>> origin/main
     def test_windy_non_si_apre(self):
         """Richiesta di Francesco: dal sito non si finisce mai su windy.com."""
         for h in ("#citta/ostuni", "#come-funziona", "#radar"):
@@ -185,7 +205,11 @@ class Sito(unittest.TestCase):
         for device, name in ((PHONE, "telefono"), (DESK, "computer")):
             for h in PAGES:
                 with self.subTest(pagina=h, su=name):
+<<<<<<< HEAD
                     p = self.page(h, device)
+=======
+                    p = self.page(h, device, slow=True)
+>>>>>>> origin/main
                     p.wait_for_timeout(700)
                     self.assertEqual(self.errors, [])
                     self.assertLess(p.evaluate("window.__salti"), 0.1, "la pagina salta mentre si carica")

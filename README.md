@@ -35,7 +35,7 @@ Per ogni comune e per ogni giorno (i capoluoghi e Ostuni sono calcolati nel loro
 - **mare**: per i comuni a meno di 12 km dalla costa, stato del mare a parole (scala Douglas) e altezza delle onde, anche ora per ora (modello d'onda ECMWF);
 - **montagna e piste** (`#neve`): zero termico, quota neve, neve fresca prevista e vento in quota per i comuni di montagna; comprensori aperti, impianti,
   chilometri di piste e neve a valle e in quota dai bollettini dei comprensori (LiftRadar);
-- **centraline MeteoNetwork** (con il segreto `MNW_TOKEN`, token BULK): ogni ora tutte le centraline italiane passano un controllo di qualità
+- **centraline MeteoNetwork** (con il segreto `MNW_TOKEN`, token BULK): a ogni aggiornamento tutte le centraline italiane passano un controllo di qualità
   (valori impossibili, misure vecchie, confronto con le vicine e con il modello, salti, sensori bloccati, scarto costante per microclima);
   con quelle valide Ventaglio mostra le misure di adesso nel comune, corregge le prossime ore di oggi, le disegna sulla mappa del radar e
   ogni giorno verifica i modelli zona per zona ("chi ci prende" vicino a te);
@@ -73,8 +73,11 @@ Tutto gira gratis su GitHub, senza server.
 
 1. Ogni mezz'ora GitHub Actions controlla se NOAA o ECMWF hanno pubblicato una corsa completa più nuova di quella sul sito. Il controllo dura pochi secondi.
 2. Se c'è una corsa nuova, lo script scarica solo i campi che servono dai file GRIB2 ufficiali, usando gli indici per prendere i singoli pezzi:
-   - GFS: bucket NOAA su AWS (`noaa-gfs-bdp-pds`), con NOMADS come riserva
-   - ECMWF: `data.ecmwf.int`, con il mirror AWS come riserva
+   - GFS e GEFS: AWS, con Google Cloud e NOMADS come riserva
+   - ECMWF, AIFS ed ENS: Google Cloud (misurato circa 25 volte più veloce), con `data.ecmwf.int` e AWS come riserva
+   - ICON-EU: `opendata.dwd.de`
+
+   Le copie hanno gli stessi identici file (`COPIE` in `meteo/sources.py`): se una non risponde o è troppo lenta, ogni pezzo si prende subito da un'altra. Una corsa scaricata con dei buchi non sostituisce quella intera di prima: si riprova al giro dopo.
 3. Disegna le carte (circa 2.500 per GFS e 3.000 per ECMWF), legge i valori dei modelli su tutte le città, ricalcola la previsione "La tua città" e pubblica il sito su GitHub Pages. Su GitHub ci vogliono circa 10–15 minuti per modello.
 
 Le corse ECMWF delle 06 e 18 UTC arrivano solo a +144 h. In quel caso le scadenze da +150 a +240 h restano quelle della corsa precedente (00 o 12 UTC), segnate nella linea del tempo con una sottolineatura a puntini.
@@ -87,7 +90,29 @@ Le corse ECMWF delle 06 e 18 UTC arrivano solo a +144 h. In quel caso le scadenz
 4. Vai in **Actions → Aggiorna carte meteo → Run workflow** per far partire subito il primo aggiornamento. Poi riparte da solo.
 5. Il sito è su `https://TUO-UTENTE.github.io/NOME-REPOSITORY/`.
 
+### Carte su Cloudflare (per non fermarsi a 1 GB)
+
+Con due segreti (**Settings → Secrets and variables → Actions**) le immagini delle carte vanno su Cloudflare Pages, gratis, e su GitHub restano pagine e dati:
+
+- `CLOUDFLARE_API_TOKEN`: una chiave con il solo permesso **Account → Cloudflare Pages → Edit**
+- `CLOUDFLARE_ACCOUNT_ID`: il codice dell'account, cioè la parte dopo `dash.cloudflare.com/` nell'indirizzo del pannello
+
+Se ne occupa `meteo/pubblica.py`: crea il progetto `ventaglio-carte` al primo giro, carica solo le carte cambiate, controlla che rispondano e scrive il loro indirizzo nel manifest (`maps_base`). Se il caricamento non riesce, restano online le carte di prima. Senza i segreti le carte restano dentro il sito.
+
 Se un aggiornamento non riesce, GitHub te lo segnala per email e alla corsa successiva riprova da solo.
+
+### Se un dato si ferma
+
+`meteo/stato.py` scrive in `data/stato.json` quando è arrivato l'ultimo dato di ogni fonte (modelli, centraline, radar, allerte, mare, neve, piste, aeroporti): si vede nella pagina "Come funziona". A ogni controllo `meteo/sentinella.py` lo legge e, se una fonte è ferma da più di 24 ore (36 per chi pubblica una volta al giorno), apre una segnalazione nella scheda **Issues** del repository, che arriva per email. Ce n'è al massimo una: si aggiorna se si ferma altro e si chiude da sola quando tutto riparte.
+
+### Prove automatiche
+
+Una modifica al codice si pubblica solo se passa le prove in `tests/prove` (job `prove` del workflow): cambio di server, corse a metà, avvisi, classifica, carte su Cloudflare e il sito vero in un browser (ricerca, comuni, località, radar, carte, uso offline, salti di pagina, pulsanti senza nome). In locale:
+
+```bash
+pip install playwright && playwright install chromium
+python -m unittest discover -s tests/prove -t .
+```
 
 ## Personalizzare
 
@@ -121,7 +146,8 @@ Per provare solo "La tua città", `tests/fake_campioni.py /tmp/pub` simula tre g
 
 ## Limiti
 
-- GitHub Pages ammette siti fino a 1 GB. Con tutti i modelli il sito occupa circa 750–850 MB (immagini WebP senza perdita a 96 colori): per questo AIFS e ICON-EU hanno solo due aree. Il registro di ogni aggiornamento riporta lo spazio occupato e avvisa sopra i 950 MB.
+- GitHub Pages ammette siti fino a 1 GB. Con tutti i modelli le carte occupano circa 780 MB (8.000 immagini WebP senza perdita a 96 colori, già al minimo: AVIF e WebP con perdita pesano di più o si sgranano) e il resto circa 40 MB. Con le carte su Cloudflare il limite diventa di 20.000 file; il registro avvisa sopra i 18.000.
+- Cloudflare consiglia Workers per i progetti nuovi: se un giorno Pages chiudesse, cambia solo `carica()` in `meteo/pubblica.py`.
 - ARPEGE (Météo-France) non è incluso: l'archivio aperto di Météo-France al momento delle prove non conteneva i file delle corse.
 - GitHub può ritardare di qualche minuto i controlli programmati nelle ore di punta.
 - I controlli programmati si sospendono dopo 60 giorni senza commit. Il workflow lo evita facendo un commit vuoto ogni 40 giorni.
@@ -135,7 +161,8 @@ Per provare solo "La tua città", `tests/fake_campioni.py /tmp/pub` simula tre g
 - GFS: NOAA/NCEP, dati di pubblico dominio.
 - GEFS: NOAA/NCEP, dati di pubblico dominio.
 - ECMWF IFS, AIFS ed ENS: [ECMWF Open Data](https://www.ecmwf.int/en/forecasts/datasets/open-data), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Le carte sono un'elaborazione grafica di questo sito, non prodotti ufficiali ECMWF.
-- ICON-EU: [Deutscher Wetterdienst](https://opendata.dwd.de/), open data.
+- ICON-EU: [Deutscher Wetterdienst](https://opendata.dwd.de/), open data. Dal 1° dicembre 2026 DWD pubblica solo la griglia originale a triangoli
+  (`/weather/nwp/v1/m/icon-eu/`): `meteo/triangoli.py` la riporta sulla griglia regolare delle carte. Vale anche per AICON e ICON globale.
 - Grafici dei meteogrammi: [Chart.js](https://www.chartjs.org/) (licenza MIT), incluso in `site/vendor`.
 - Radar della pioggia (prodotto SRI) e bollettino di criticità: [Dipartimento della Protezione Civile](https://github.com/pcm-dpc), licenza CC BY 4.0.
 - Onde: modello d'onda ECMWF (Open Data, CC BY 4.0). Comprensori sciistici: [LiftRadar](https://liftradar.eu), dai bollettini dei comprensori; pericolo valanghe AINEVA ed Euregio.

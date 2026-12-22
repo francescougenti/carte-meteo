@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 from .sources import MODELS, http_get, log
 
-STATIONS_EVERY = 40 * 60  # le centraline si riscaricano circa ogni ora (i controlli girano ogni mezz'ora)
+STATIONS_EVERY = 10 * 60  # con l'avvio esterno ogni 15 minuti le centraline si riscaricano a ogni giro
 
 
 def stations_due(manifest_url):

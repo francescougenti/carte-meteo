@@ -1,0 +1,248 @@
+name: Aggiorna carte meteo
+
+on:
+  schedule:
+    - cron: "8,38 * * * *"   # ogni mezz'ora controlla se NOAA o ECMWF hanno pubblicato una corsa nuova
+  workflow_dispatch:
+    inputs:
+      forza:
+        description: "Rigenera tutte le carte anche se non ci sono corse nuove"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["site/**", "meteo/**", "assets/**", "requirements.txt", ".github/workflows/aggiorna-carte.yml"]
+
+permissions:
+  contents: write   # solo per il commit che tiene attivo il controllo automatico
+  pages: write
+  id-token: write
+  actions: write    # per cancellare le copie vecchie della cache
+  issues: write     # per segnalare i dati fermi (arriva un'email)
+
+concurrency:
+  group: carte-meteo
+  cancel-in-progress: false
+
+jobs:
+  controlla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      aggiorna: ${{ steps.check.outputs.update }}
+      sito: ${{ steps.pages.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Indirizzo del sito pubblicato
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/pages" > pages.json 2> pages.err || true
+          cat pages.err
+          url=$(python3 -c "import json; print(json.load(open('pages.json')).get('html_url',''))" 2>/dev/null || true)
+          case "$url" in https://*) ;; *) url="" ;; esac
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if [ -z "$url" ]; then
+            echo "::warning::GitHub Pages non è ancora attivo: in Settings → Pages scegli Source = GitHub Actions"
+          fi
+
+      - name: Ci sono corse nuove?
+        id: check
+        env:
+          URL: ${{ steps.pages.outputs.url }}
+          MNW_ATTIVO: ${{ secrets.MNW_TOKEN != '' && '1' || '' }}   # solo "c'è il token sì/no"
+        run: |
+          ARGS=""
+          if [ -n "$URL" ]; then ARGS="--manifest-url ${URL%/}/data/manifest.json"; fi
+          # una modifica al codice ripubblica sempre il sito; gli avvii esterni (cron-job.org) e quelli
+          # programmati lavorano solo se c'è una corsa nuova, salvo "Rigenera tutte le carte"
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.forza }}" = "true" ]; then ARGS="$ARGS --force"; fi
+          python3 -m meteo.check $ARGS
+
+      - name: Sentinella, c'è qualche dato fermo?
+        continue-on-error: true   # un problema qui non deve fermare l'aggiornamento
+        env:
+          URL: ${{ steps.pages.outputs.url }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m meteo.sentinella --url "$URL"
+
+      - name: Mantieni attivo il controllo automatico
+        # GitHub sospende i controlli programmati dopo 60 giorni senza commit
+        if: github.event_name == 'schedule'
+        run: |
+          ultimo=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - ultimo )) -gt $(( 40 * 86400 )) ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Mantiene attivo l'aggiornamento automatico delle carte"
+            git push
+          fi
+
+  prove:
+    # una modifica al codice si pubblica solo se passa le prove (tests/prove). Superate una volta non si ripetono:
+    # la prossima corsa dei modelli trova il segno lasciato nella cache per questa stessa versione del codice
+    needs: controlla
+    if: needs.controlla.outputs.aggiorna == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Questa versione è già stata provata?
+        id: segno
+        uses: actions/cache/restore@v6
+        with:
+          path: prove-ok
+          key: prove-ok-${{ hashFiles('site/**', 'meteo/**', 'assets/**', 'tests/**', 'requirements.txt') }}
+
+      - uses: actions/setup-python@v7
+        if: steps.segno.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installa le librerie e il browser
+        if: steps.segno.outputs.cache-hit != 'true'
+        run: |
+          pip install -r requirements.txt playwright
+          playwright install --with-deps chromium
+
+      - name: Prove su dati, avvisi, ricerca, comuni, radar, carte e uso offline
+        if: steps.segno.outputs.cache-hit != 'true'
+        run: |
+          python -W ignore -m unittest discover -b -s tests/prove -t . -v
+          echo ok > prove-ok
+
+      - name: Ricorda che questa versione va bene
+        if: steps.segno.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: prove-ok
+          key: ${{ steps.segno.outputs.cache-primary-key }}
+
+  genera:
+    needs: [controlla, prove]
+    # finché Pages è spento, i controlli programmati non rigenerano nulla (niente email di errore ogni mezz'ora)
+    if: needs.controlla.outputs.aggiorna == 'true' && (needs.controlla.outputs.sito != '' || github.event_name != 'schedule')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    outputs:
+      pronto: ${{ steps.pronto.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Recupera le carte già pubblicate
+        uses: actions/cache/restore@v6
+        with:
+          path: public
+          key: carte-${{ github.run_id }}
+          restore-keys: carte-
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installa le librerie
+        run: pip install -r requirements.txt
+
+      - name: Genera le carte delle corse nuove
+        id: build
+        env:
+          METEO_SITE_URL: ${{ needs.controlla.outputs.sito }}   # per recuperare lo storico se la cache è persa
+          MNW_TOKEN: ${{ secrets.MNW_TOKEN }}                    # centraline MeteoNetwork (vuoto = spente)
+        run: python -m meteo.build --public public --workers "$(nproc)" ${{ inputs.forza && '--force' || '' }}
+
+      - name: Copia le pagine del sito
+        id: sito
+        run: |
+          cp -r site/. public/
+          if [ -f public/data/manifest.json ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+          du -sh public
+
+      - name: Salva le carte per il prossimo giro
+        if: steps.build.outputs.updated == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: public
+          key: carte-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Carte su Cloudflare
+        # dopo il salvataggio della cache, che deve contenere le carte; senza i segreti non fa nulla
+        id: carte
+        if: steps.sito.outputs.ok == 'true'
+        continue-on-error: true   # se non riesce restano online le carte di prima
+        env:
+          METEO_SITE_URL: ${{ needs.controlla.outputs.sito }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python -m meteo.pubblica --public public
+          du -sh public
+
+      - name: Prepara la pubblicazione
+        id: up1
+        if: steps.sito.outputs.ok == 'true' && needs.controlla.outputs.sito != ''
+        continue-on-error: true   # a volte il servizio di GitHub risponde con un errore temporaneo
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+      - name: Attendi prima di riprovare
+        if: steps.up1.outcome == 'failure'
+        run: sleep 90
+
+      - name: Prepara la pubblicazione (secondo tentativo)
+        id: up2
+        if: steps.up1.outcome == 'failure'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+      - name: Pronto da pubblicare
+        id: pronto
+        if: steps.up1.outcome == 'success' || steps.up2.outcome == 'success'
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Elimina le copie vecchie della cache
+        if: steps.build.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "${{ github.repository }}" --key carte- --sort created_at --order desc \
+            --limit 100 --json id --jq '.[1:][].id' | xargs -r -n1 gh cache delete --repo "${{ github.repository }}" || true
+
+      - name: Segnala che GitHub Pages non è attivo
+        if: needs.controlla.outputs.sito == ''
+        run: |
+          echo "::error::Carte generate ma non pubblicate: attiva GitHub Pages (Settings → Pages → Source = GitHub Actions) e rilancia il workflow"
+          exit 1
+
+      - name: Segnala le generazioni non riuscite
+        if: steps.build.outputs.errors != ''
+        run: |
+          echo "::error::Carte non generate per: ${{ steps.build.outputs.errors }} (le altre sono state pubblicate)"
+          exit 1
+
+      - name: Segnala le carte non arrivate su Cloudflare
+        if: steps.carte.outcome == 'failure'
+        run: |
+          echo "::error::Carte nuove non caricate su Cloudflare: il sito resta con quelle di prima (dettagli nel passo 'Carte su Cloudflare')"
+          exit 1
+
+  pubblica:
+    # job separato per la pubblicazione: se GitHub ha un problema qui, le carte sono comunque generate e salvate
+    needs: genera
+    # !cancelled(): se un modello o Cloudflare ha dato errore, il resto si pubblica lo stesso
+    if: ${{ !cancelled() && needs.genera.outputs.pronto == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: sito-carte-meteo
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Pubblica su GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v5

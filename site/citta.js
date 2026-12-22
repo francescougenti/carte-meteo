@@ -419,7 +419,7 @@ function measuresBox(data, today) {
 function stationsList(near) {
   return `<p class="ms-src">${near.length > 1 ? `Mediana di ${near.length} centraline` : "Centralina"}
     <a href="https://www.meteonetwork.it/" target="_blank" rel="noopener">MeteoNetwork</a>: ${near.map(({ s, d }) => `${esc(s.nome)} (${d < 1 ? "meno di 1 km" : num(d) + " km"})`).join(", ")}.
-    Controllate ogni ora: guasti, sensori bloccati e centraline sempre diverse dalle vicine non vengono usate.</p>`;
+    Controllate più volte l'ora: guasti, sensori bloccati e centraline sempre diverse dalle vicine non vengono usate.</p>`;
 }
 // simbolo della centralina: anemometro a coppette in cima al palo e capannina del termometro
 const STATION_PATH = `<path d="M12 6v14.5M8 20.5h8M5 6h14"/><circle class="f" cx="4.8" cy="6" r="2.3"/><circle class="f" cx="19.2" cy="6" r="2.3"/><rect class="f" x="8.3" y="10.3" width="7.4" height="5.8" rx="1.3"/>`;
@@ -445,7 +445,7 @@ function stationDetail(s, dist, from) {
     <p class="sd-where">${esc(where)}${when ? `${where ? ". " : ""}Misura delle ${esc(fClock.format(when))}` : ""}</p>
     <div class="sd-body"><b class="sd-t">${dec1(s.t)}°</b>
       <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>
-    <p class="sd-src">${ok ? `${esc(ok)} ` : ""}Rete di centraline MeteoNetwork, controllata ogni ora da Ventaglio.</p>
+    <p class="sd-src">${ok ? `${esc(ok)} ` : ""}Rete di centraline MeteoNetwork, controllata più volte l'ora da Ventaglio.</p>
   </div>`;
 }
 /** Le 4 centraline valide più vicine al comune (entro 15 km), da guardare una per una come le webcam. */
@@ -1312,7 +1312,7 @@ function infoPage(st) {
       temperatura e vento a 1.500 metri e i comprensori vicini. La pagina <a href="#neve">Neve e piste</a> dice quanti comprensori, impianti e chilometri di piste sono aperti
       e quanta neve c'è a valle e in quota, dai bollettini dei comprensori raccolti da LiftRadar due volte al giorno (per ora Alpi centrali e orientali e Valle d'Aosta).</p>
     <h2>Centraline</h2>
-    <p>Ventaglio legge ogni ora le centraline della rete amatoriale MeteoNetwork. Una centralina può guastarsi, stare al sole o vicino a un muro,
+    <p>Ventaglio legge più volte l'ora le centraline della rete amatoriale MeteoNetwork. Una centralina può guastarsi, stare al sole o vicino a un muro,
       avere il pluviometro intasato: per questo ogni misura passa dei controlli e chi non li supera non si usa. Si scartano i valori impossibili,
       le misure vecchie di più di 90 minuti, le temperature lontane più di 4° dalla mediana delle centraline vicine (riportate alla stessa quota),
       i salti improvvisi che le vicine non hanno, i sensori bloccati sullo stesso valore per 8 ore e le centraline che negli ultimi 3 giorni sono state
@@ -1430,7 +1430,11 @@ function rankingPage(focus) {
     return `<ol class="rank${big ? " big" : ""}">${rows.map(([sid, m]) => {
       const bias = Math.abs(m.scarto) >= 0.5 ? ` Tende a prevedere ${m.scarto > 0 ? "più caldo" : "più freddo"} del vero (in media ${dec(Math.abs(m.scarto))}°).` : "";
       const win = m.gare ? ` Il più vicino al vero nel ${Math.round((100 * m.vinti) / m.gare)}% dei casi.` : "";
+<<<<<<< HEAD
       return `<li class="${m.tipo}"><span class="r-name">${SHORT[sid] || sid}<small>${KIND_IT[m.tipo] || KIND_IT.fisico}</small></span>
+=======
+      return `<li class="${m.tipo === "ventaglio" ? "mix" : m.tipo}"><span class="r-name">${SHORT[sid] || sid}<small>${KIND_IT[m.tipo] || KIND_IT.fisico}</small></span>
+>>>>>>> origin/main
         <span class="r-bar"><i style="width:${Math.max(4, (100 * m.errore) / worst)}%"></i></span>
         <span class="r-val">${dec(m.errore)}°</span>${big ? `<span class="r-note">${m.errore_max != null ? `Massime ${dec(m.errore_max)}°, minime ${dec(m.errore_min)}°.` : ""}${win}${bias}</span>` : ""}</li>`;
     }).join("")}</ol>`;
@@ -1475,15 +1479,13 @@ function listURL(name) {
   const v = C.index?.elenchi?.[name];
   return `data/citta/${name}.json?${v ? `v=${v}` : `u=${encodeURIComponent(C.index?.aggiornato || "")}`}`;
 }
+const comune = (r, F, [provincia, regione]) => ({ id: r[F.id], nome: r[F.nome], altro: r[F.altro] || null, sigla: r[F.sigla], provincia, regione,
+  lat: r[F.lat], lon: r[F.lon], alt: r[F.alt], file: r[F.file], mare: F.mare == null ? null : r[F.mare] });
 async function loadComuni() {
   if (C.comuni) return C.comuni;
   const raw = await getJSON(listURL("comuni"));
   const F = Object.fromEntries(raw.campi.map((k, i) => [k, i]));
-  C.comuni = raw.comuni.map((r) => {
-    const [provincia, regione] = raw.province[r[F.sigla]] || ["", ""];
-    return { id: r[F.id], nome: r[F.nome], altro: r[F.altro] || null, sigla: r[F.sigla], provincia, regione,
-      lat: r[F.lat], lon: r[F.lon], alt: r[F.alt], file: r[F.file], mare: F.mare == null ? null : r[F.mare] };
-  });
+  C.comuni = raw.comuni.map((r) => comune(r, F, raw.province[r[F.sigla]] || ["", ""]));
   C.comuniById = new Map(C.comuni.map((c) => [c.id, c]));
   return C.comuni;
 }
@@ -1509,16 +1511,32 @@ function locality({ c, r }) {
   const [nome, dlat, dlon, alt, noto, file, mare, altro] = r;
   return { id: `${c.id}/${slug(nome)}`, nome, altro: altro || null, sigla: c.sigla, provincia: c.provincia, regione: c.regione,
     lat: Math.round((c.lat + dlat / 1000) * 1e4) / 1e4, lon: Math.round((c.lon + dlon / 1000) * 1e4) / 1e4, alt, noto,
-    file: C.locFile[file], mare: mare ?? null, comune: { id: c.id, nome: c.nome.split("/")[0] } };
+    file: typeof file === "string" ? file : C.locFile[file], mare: mare ?? null, comune: { id: c.id, nome: c.nome.split("/")[0] } };
 }
 /** Un luogo dall'identificativo: comune ("pinzolo") o località ("pinzolo/madonna-di-campiglio"). Null se non esiste. */
 async function findPlace(id) {
+  if (!C.comuni && C.index?.elenchi?.diretti) {
+    try { return await findDirect(id); } catch (e) { /* si passa dagli elenchi interi */ }
+  }
   await loadComuni();
   if (!id.includes("/")) return C.comuniById.get(id) || null;
   await loadLocalita();
   const [com, name] = id.split("/");
   const r = (C.locBy?.[com] || []).find((x) => slug(x[0]) === name);
   return r ? locality({ c: C.comuniById.get(com), r }) : null;
+}
+const DIRECT_F = { id: 0, nome: 1, altro: 2, sigla: 3, lat: 4, lon: 5, alt: 6, file: 7, mare: 8 };
+const directPart = (id) => [...id].reduce((h, ch) => (h * 31 + ch.codePointAt(0)) % 64, 0);  // come direct_part() in meteo/citta.py
+/** Come findPlace, ma scarica solo la piccola parte di elenco che contiene quel comune e le sue località. */
+async function findDirect(id) {
+  const [com, name] = id.split("/");
+  const part = await getJSON(`data/citta/diretti/${directPart(com)}.json?v=${C.index.elenchi.diretti}`);
+  const row = part.comuni.find((r) => r[0] === com);
+  if (!row) return null;
+  const c = comune(row, DIRECT_F, row.slice(9));
+  if (!name) return c;
+  const r = (part.localita[com] || []).find((x) => slug(x[0]) === name);
+  return r ? locality({ c, r }) : null;
 }
 /** Adatta la previsione di una zona alla quota del comune (temperature) e ricalcola pioggia o neve. */
 function adapt(zone, c) {

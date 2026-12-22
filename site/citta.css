@@ -317,8 +317,13 @@
 .r-bar i{display:block;height:100%;background:var(--muted);border-radius:6px}
 .rank li.ia .r-bar i{background:var(--alta)}
 .rank li.ia .r-name{color:var(--alta)}
+<<<<<<< HEAD
 .rank li.ventaglio{border-color:var(--ink);border-width:1.5px}
 .rank li.ventaglio .r-bar i{background:var(--bassa)}
+=======
+.rank li.mix{border-color:var(--ink);border-width:1.5px}
+.rank li.mix .r-bar i{background:var(--bassa)}
+>>>>>>> origin/main
 .r-val{font-weight:700;font-size:18px;text-align:right;font-variation-settings:"wdth" 80}
 .r-note{grid-column:1/-1;font-size:13.5px;color:var(--muted)}
 .r-note:empty{display:none}
@@ -475,7 +480,11 @@
 .st-pop a.leaflet-popup-close-button{color:var(--muted)}
 
 /* ---------- quanto sono freschi i dati ---------- */
+<<<<<<< HEAD
 .stato{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+=======
+.stato{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+>>>>>>> origin/main
 .stato li{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:9px 12px;font-size:14px;line-height:1.35}
 .stato b{display:block}
 .stato span{color:var(--muted)}

@@ -2,11 +2,19 @@
    - pagine, stili e script: subito dalla memoria, aggiornati in sottofondo
    - dati (data/): prima dalla rete, dalla memoria solo se la rete manca (gli elenchi dei luoghi una volta per versione)
    - carte (maps/, sul sito o su Cloudflare): dalla memoria se già viste, al massimo le ultime 80 */
+<<<<<<< HEAD
 const SHELL = "ventaglio-pagine-v17";
 const DATA = "ventaglio-dati-v1";
 const MAPS = "ventaglio-carte-v1";
 // gli script hanno la versione nell'indirizzo (?v=): una pagina nuova non può mai prendere uno script vecchio
 const SHELL_FILES = ["./", "citta.js?v=17", "citta.css?v=17", "radar.js?v=17", "icona.svg", "vendor/archivo/archivo-latin.woff2", "vendor/chart.umd.js", "manifest.webmanifest"];
+=======
+const SHELL = "ventaglio-pagine-v19";
+const DATA = "ventaglio-dati-v1";
+const MAPS = "ventaglio-carte-v1";
+// gli script hanno la versione nell'indirizzo (?v=): una pagina nuova non può mai prendere uno script vecchio
+const SHELL_FILES = ["./", "citta.js?v=19", "citta.css?v=19", "radar.js?v=19", "icona.svg", "vendor/archivo/archivo-latin.woff2", "vendor/chart.umd.js", "manifest.webmanifest"];
+>>>>>>> origin/main
 
 self.addEventListener("install", (e) => {
   // "reload": si scaricano davvero dal sito, non dalla memoria del browser (altrimenti può restare un file vecchio)
@@ -26,7 +34,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.hostname.endsWith(".pages.dev") && url.pathname.startsWith("/maps/")) return e.respondWith(cacheFirst(req, url));
   if (url.origin !== self.location.origin) return;
-  if (/\/data\/citta\/(comuni|localita)\.json$/.test(url.pathname) && url.searchParams.has("v")) e.respondWith(listOnce(req));
+  if (/\/data\/citta\/(comuni|localita|diretti\/\d+)\.json$/.test(url.pathname) && url.searchParams.has("v")) e.respondWith(listOnce(req));
   else if (url.pathname.includes("/data/")) e.respondWith(networkFirst(req));
   else if (url.pathname.includes("/maps/")) e.respondWith(cacheFirst(req, url));
   else e.respondWith(staleWhileRevalidate(req));
