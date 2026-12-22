@@ -56,16 +56,16 @@ i modelli fisici con quello a intelligenza artificiale, città per città.
 |---|---|---|---|
 | GFS 0.25° | NOAA/NCEP | +192 h | tutte |
 | ECMWF IFS 0.25° | ECMWF Open Data | +240 h (06/18: +144 h) | tutte |
-| ECMWF AIFS 0.25° (intelligenza artificiale) | ECMWF Open Data | +240 h | Italia, Europa |
-| ICON-EU 0.0625° | DWD | +120 h | Italia, Europa occidentale |
+| ECMWF AIFS 0.25° (intelligenza artificiale) | ECMWF Open Data | +240 h | Italia, Europa, Europa e Atlantico |
+| ICON-EU 0.0625° | DWD | +120 h | Italia, Europa |
 | GEFS 0.5°, 31 membri | NOAA/NCEP | +240 h | Europa, Emisfero Nord |
 | ECMWF ENS 0.25°, 50 membri | ECMWF Open Data | +240 h (corse 00 e 12) | Europa, Emisfero Nord |
 
-- **Aree:** Italia, Europa occidentale, Europa, Emisfero Nord, Nord America
+- **Aree:** Italia ed Europa (disegnate dal sito da forme leggere, `meteo/carte.py`); Europa e Atlantico, Emisfero Nord e Nord America (immagini, `meteo/render.py`)
 - **Carte (17):** geopotenziale 500 hPa e pressione, pressione e spessore 500/1000, temperatura a 850 hPa, 500 hPa e 2 m, theta-e 850 hPa, precipitazioni in 6 ore e cumulate, acqua precipitabile, nuvolosità, umidità a 700 hPa, quota dello zero termico e neve al suolo (solo Italia ed Europa), vento a 10 m, raffiche, corrente a getto a 250 hPa, CAPE. Lo zero termico di ECMWF e AIFS è calcolato dalle temperature sui livelli di pressione; GFS e ICON-EU lo forniscono già pronto. Se un modello non fornisce un campo (per esempio AIFS non dà raffiche e CAPE), quella carta manca solo per lui.
 - **Ensemble:** spaghetti delle isoipse 552 e 576 dam a 500 hPa, media e dispersione del geopotenziale.
 - **Località:** meteogrammi con tutti i modelli a confronto (temperatura a 2 m e 850 hPa, pioggia, vento e raffiche, pressione, nuvolosità, zero termico, neve) e pennacchi dell'ensemble (temperatura a 2 m e a 850 hPa, pioggia, pressione, geopotenziale) per 12 città.
-- **Sito:** area **Appassionati meteo**, separata da quella per tutti e con una sua barra scura: Cartografia, Confronto (due modelli qualsiasi affiancati), Ensemble e Meteogrammi; scadenze a passi di 6 ore, animazione, link condivisibili, aggiornamento automatico della pagina, tema chiaro e scuro.
+- **Sito:** sezione **Carte**, per appassionati e sempre scura (`site/carte.js`): Carte (toccando la carta si legge il valore), Confronto (quattro modelli insieme, oppure la differenza tra AIFS ed ECMWF), Meteogramma e Verifica; scadenze a passi di 6 ore, animazione, link condivisibili, immagine da condividere, aggiornamento automatico.
 
 ## Come funziona
 
@@ -80,7 +80,7 @@ Tutto gira gratis su GitHub, senza server.
    Le copie hanno gli stessi identici file (`COPIE` in `meteo/sources.py`): se una non risponde o è troppo lenta, ogni pezzo si prende subito da un'altra. Una corsa scaricata con dei buchi non sostituisce quella intera di prima: si riprova al giro dopo.
 3. Disegna le carte (circa 2.500 per GFS e 3.000 per ECMWF), legge i valori dei modelli su tutte le città, ricalcola la previsione "La tua città" e pubblica il sito su GitHub Pages. Su GitHub ci vogliono circa 10–15 minuti per modello.
 
-Le corse ECMWF delle 06 e 18 UTC arrivano solo a +144 h. In quel caso le scadenze da +150 a +240 h restano quelle della corsa precedente (00 o 12 UTC), segnate nella linea del tempo con una sottolineatura a puntini.
+Le corse ECMWF delle 06 e 18 UTC arrivano solo a +144 h. In quel caso le scadenze da +150 a +240 h restano quelle della corsa precedente (00 o 12 UTC): accanto alla data c'è scritto quale.
 
 ## Attivazione (una volta sola)
 
@@ -119,7 +119,7 @@ python -m unittest discover -s tests/prove -t .
 Tutto è in `meteo/config.py`:
 
 - `REGIONS`: aree, proiezione, riquadro, distanza tra le isobare (`isobar`, in hPa)
-- `CHARTS`: carte, titoli, scale di colore e soglie (`levels`)
+- `CHARTS`: carte, titoli, scale di colore e soglie (`levels`) delle immagini; per le carte disegnate dal sito le soglie sono in `meteo/carte.py` (`LIVELLI`), nomi e colori in `tools/prepara_carte.py`, da rilanciare dopo una modifica
 - `CITIES`: le località dei meteogrammi (nome, latitudine, longitudine); hanno anche la previsione "La tua città"
 - In `meteo/citta.py`: pesi dei modelli (`WEIGHTS`), soglie di pioggia e di "deciso" (`RAIN_DAY`, `T_RANGE_OK`, `P_OK`)
 - Le frazioni e le località sono in `assets/luoghi/localita.json` (si rigenera con `tools/prepara_localita.py` e `tools/altitudini.py --localita`);
@@ -146,7 +146,7 @@ Per provare solo "La tua città", `tests/fake_campioni.py /tmp/pub` simula tre g
 
 ## Limiti
 
-- GitHub Pages ammette siti fino a 1 GB. Con tutti i modelli le carte occupano circa 780 MB (8.000 immagini WebP senza perdita a 96 colori, già al minimo: AVIF e WebP con perdita pesano di più o si sgranano) e il resto circa 40 MB. Con le carte su Cloudflare il limite diventa di 20.000 file; il registro avvisa sopra i 18.000.
+- GitHub Pages ammette siti fino a 1 GB. Le carte sono immagini WebP senza perdita per le aree grandi e gli scenari, più circa 8 MB per modello di forme per Italia ed Europa; il resto del sito circa 40 MB. Con le carte su Cloudflare il limite diventa di 20.000 file; il registro avvisa sopra i 18.000.
 - Cloudflare consiglia Workers per i progetti nuovi: se un giorno Pages chiudesse, cambia solo `carica()` in `meteo/pubblica.py`.
 - ARPEGE (Météo-France) non è incluso: l'archivio aperto di Météo-France al momento delle prove non conteneva i file delle corse.
 - GitHub può ritardare di qualche minuto i controlli programmati nelle ore di punta.
@@ -163,7 +163,6 @@ Per provare solo "La tua città", `tests/fake_campioni.py /tmp/pub` simula tre g
 - ECMWF IFS, AIFS ed ENS: [ECMWF Open Data](https://www.ecmwf.int/en/forecasts/datasets/open-data), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Le carte sono un'elaborazione grafica di questo sito, non prodotti ufficiali ECMWF.
 - ICON-EU: [Deutscher Wetterdienst](https://opendata.dwd.de/), open data. Dal 1° dicembre 2026 DWD pubblica solo la griglia originale a triangoli
   (`/weather/nwp/v1/m/icon-eu/`): `meteo/triangoli.py` la riporta sulla griglia regolare delle carte. Vale anche per AICON e ICON globale.
-- Grafici dei meteogrammi: [Chart.js](https://www.chartjs.org/) (licenza MIT), incluso in `site/vendor`.
 - Radar della pioggia (prodotto SRI) e bollettino di criticità: [Dipartimento della Protezione Civile](https://github.com/pcm-dpc), licenza CC BY 4.0.
 - Onde: modello d'onda ECMWF (Open Data, CC BY 4.0). Comprensori sciistici: [LiftRadar](https://liftradar.eu), dai bollettini dei comprensori; pericolo valanghe AINEVA ed Euregio.
 - Centraline: [MeteoNetwork](https://www.meteonetwork.it/) (CC BY 4.0). Webcam: [Windy.com](https://www.windy.com/webcams).

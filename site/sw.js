@@ -1,14 +1,14 @@
 /* Ventaglio: il sito si apre anche offline, con l'ultima previsione scaricata.
    - pagine, stili e script: subito dalla memoria, aggiornati in sottofondo
    - dati (data/): prima dalla rete, dalla memoria solo se la rete manca (gli elenchi dei luoghi una volta per versione)
-   - carte (maps/, sul sito o su Cloudflare): dalla memoria se già viste, al massimo le ultime 80 */
-const SHELL = "ventaglio-pagine-v20";
+   - carte dei modelli (maps/, sul sito o su Cloudflare): dalla memoria se già viste, al massimo le ultime 240 */
+const SHELL = "ventaglio-pagine-v21";
 const DATA = "ventaglio-dati-v1";
 const MAPS = "ventaglio-carte-v1";
 // gli script hanno la versione nell'indirizzo (?v=): una pagina nuova non può mai prendere uno script vecchio
-const V = "?v=20";
-const SHELL_FILES = ["./", ...["citta.js", "ventaglio.js", "condividi.js", "radar.js", "app.js", "citta.css", "carte.css", "stile.css"].map((f) => f + V),
-  "geo/italia.json", "logo-chiaro.svg", "logo-scuro.svg", "icona.svg", "vendor/archivo/archivo-latin.woff2", "vendor/chart.umd.js", "manifest.webmanifest"];
+const V = "?v=21";
+const SHELL_FILES = ["./", ...["citta.js", "ventaglio.js", "condividi.js", "radar.js", "carte.js", "app.js", "citta.css", "carte.css", "stile.css"].map((f) => f + V),
+  "geo/italia.json", "geo/europa.json", "geo/carte.json", "logo-chiaro.svg", "logo-scuro.svg", "icona.svg", "vendor/archivo/archivo-latin.woff2", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   // "reload": si scaricano davvero dal sito, non dalla memoria del browser (altrimenti può restare un file vecchio)
@@ -83,7 +83,7 @@ async function cacheFirst(req, url) {
   if (res.ok) {
     await cache.put(key, res.clone());
     const keys = await cache.keys();
-    for (const k of keys.slice(0, Math.max(0, keys.length - 80))) await cache.delete(k);
+    for (const k of keys.slice(0, Math.max(0, keys.length - 240))) await cache.delete(k);
   }
   return res;
 }

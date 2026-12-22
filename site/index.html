@@ -21,56 +21,13 @@
 <meta name="apple-mobile-web-app-title" content="Ventaglio">
 <script>try{var t=JSON.parse(localStorage.getItem("ventaglio.tema"));if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="preload" href="vendor/archivo/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="citta.css?v=20">
-<link rel="stylesheet" href="carte.css?v=20">
-<link rel="stylesheet" href="stile.css?v=20">
+<link rel="stylesheet" href="citta.css?v=21">
+<link rel="stylesheet" href="carte.css?v=21">
+<link rel="stylesheet" href="stile.css?v=21">
 </head>
 <body class="attesa">
 <main id="vista"></main>
-<div id="lab" hidden>
-<div class="labbar" id="labbar">
-  <h1 class="lab-title">Appassionati meteo</h1>
-  <nav class="models" id="labnav" aria-label="Strumenti per appassionati">
-    <button data-view="carte" aria-pressed="false">Carte</button>
-    <button data-view="confronto" aria-pressed="false">Confronto</button>
-    <button data-view="ensemble" aria-pressed="false">Ensemble</button>
-    <button data-view="localita" aria-pressed="false">Meteogramma</button>
-  </nav>
-  <div class="runs" id="runs"></div>
-</div>
-<div class="layout" id="app">
-  <aside class="side" id="side"></aside>
-
-  <main class="stage">
-    <div id="mapview">
-      <div class="readout">
-        <div class="lead" id="lead">–</div>
-        <div class="when" id="when">Caricamento delle carte…</div>
-        <div class="controls">
-          <button class="ctl" id="prev" aria-label="Scadenza precedente" title="Scadenza precedente (freccia sinistra)">
-            <svg viewBox="0 0 16 16"><path d="M11 2 4 8l7 6z"/></svg></button>
-          <button class="ctl play" id="play" aria-label="Avvia animazione" title="Avvia o ferma l'animazione (barra spaziatrice)">
-            <svg viewBox="0 0 16 16" id="playIcon"><path d="M4 2v12l10-6z"/></svg></button>
-          <button class="ctl" id="next" aria-label="Scadenza successiva" title="Scadenza successiva (freccia destra)">
-            <svg viewBox="0 0 16 16"><path d="M5 2l7 6-7 6z"/></svg></button>
-          <select class="speed" id="speed" aria-label="Velocità dell'animazione">
-            <option value="1100">Lenta</option>
-            <option value="650" selected>Normale</option>
-            <option value="320">Veloce</option>
-          </select>
-        </div>
-      </div>
-      <div class="maps" id="maps"></div>
-      <div class="timeline" id="timeline" aria-label="Scadenze"></div>
-      <p class="hint" id="hint"></p>
-    </div>
-    <div id="locview" class="hidden">
-      <div class="loc-head"><h2 id="locName"></h2><p id="locInfo"></p></div>
-      <div class="charts" id="locCharts"></div>
-    </div>
-  </main>
-</div>
-</div>
+<main id="lab" hidden></main>
 <footer>
   <a href="#come-funziona">Come funziona Ventaglio</a>. <a href="#ia-contro-fisica">IA contro fisica</a>. <a href="#neve">Neve e piste</a>. <a href="#carte">Carte dei modelli</a>.
   Dati GFS e GEFS: NOAA/NCEP. Dati ECMWF, AIFS ed ENS: <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF Open Data</a>,
@@ -81,10 +38,11 @@
 </footer>
 <nav id="menu" aria-label="Sezioni"></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="citta.js?v=20"></script>
-<script src="ventaglio.js?v=20"></script>
-<script src="condividi.js?v=20"></script>
-<script src="radar.js?v=20"></script>
-<script src="app.js?v=20"></script>
+<script src="citta.js?v=21"></script>
+<script src="ventaglio.js?v=21"></script>
+<script src="condividi.js?v=21"></script>
+<script src="radar.js?v=21"></script>
+<script src="carte.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

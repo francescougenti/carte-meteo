@@ -18,8 +18,8 @@ def merc(lat):
 
 
 class Quadro:
-    def __init__(self, lon0, lat0, k, w, h, cifre=0):
-        self.lon0, self.m0, self.k, self.w, self.h, self.q = lon0, float(merc(lat0)), k, w, h, 10 ** cifre
+    def __init__(self, lon0, lat0, k, w, h, cifre=0, q=None):
+        self.lon0, self.m0, self.k, self.w, self.h, self.q = lon0, float(merc(lat0)), k, w, h, q or 10 ** cifre
         south = float(np.degrees(2 * np.arctan(np.exp(np.radians(self.m0 - h / k))) - np.pi / 2))
         self.bordi = (lon0, south, lon0 + w / k, lat0)  # ovest, sud, est, nord
         self.vista = box(lon0 - .6, south - .5, lon0 + w / k + .6, lat0 + .4)

@@ -21,7 +21,7 @@ import shapely.wkb  # noqa: E402
 from PIL import Image  # noqa: E402
 from scipy.ndimage import map_coordinates, maximum_filter, minimum_filter, uniform_filter  # noqa: E402
 
-from . import config as C  # noqa: E402
+from . import carte, config as C  # noqa: E402
 
 PC = ccrs.PlateCarree()
 GEO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "geo")
@@ -335,19 +335,6 @@ class Ctx:
 # --------------------------------------------------------------------------------------
 # Le carte
 # --------------------------------------------------------------------------------------
-def theta_e(t_c, rh, p=850.0):
-    """Temperatura potenziale equivalente (Bolton 1980), in °C."""
-    T = t_c + 273.15
-    rh = np.clip(rh, 1.0, 100.0)
-    es = 6.112 * np.exp(17.67 * t_c / (t_c + 243.5))
-    e = rh / 100.0 * es
-    r = 622.0 * e / (p - e)  # g/kg
-    td = 243.5 * np.log(e / 6.112) / (17.67 - np.log(e / 6.112)) + 273.15
-    tl = 1.0 / (1.0 / (td - 56.0) + np.log(T / td) / 800.0) + 56.0
-    th = T * (1000.0 / p) ** (0.2854 * (1 - 0.00028 * r)) * np.exp((3.376 / tl - 0.00254) * r * (1 + 0.00081 * r))
-    return th - 273.15
-
-
 def cv_big(x):
     return x.cv.reg["id"] in ("emisfero_nord",)
 
@@ -361,7 +348,7 @@ def draw(cid, x, ch):
         x.fill(d["z500"] - d["z1000"], ch)
         x.isobars(color="#111111", lw=0.85, centers=True, halo=HALO_W)
     elif cid == "thetae850":
-        x.fill(theta_e(d["t850"], d["rh850"]), ch)
+        x.fill(carte.theta_e(d["t850"], d["rh850"]), ch)
         x.isobars(color="#1b1b1b", lw=0.5)
     elif cid == "rh700":
         x.fill(d["rh700"], ch)
@@ -430,13 +417,16 @@ _CANVAS = {}
 
 
 def render_step(job):
-    """Disegna tutte le carte di una scadenza. Restituisce (h, carte prodotte in tutte le aree)."""
+    """Prepara tutte le carte di una scadenza: le forme per il sito e le immagini delle aree grandi.
+    Restituisce (h, carte riuscite in tutte le aree)."""
     data = np.load(job["npz"])
     lats, lons = data["_lats"], data["_lons"]
     raw = {k: data[k] for k in data.files if not k.startswith("_")}
     run = parse_iso(job["run"])
     h = job["h"]
     valid = run + dt.timedelta(hours=h)
+    forme = carte.scadenza(lats, lons, raw, job["charts"], h)
+    carte.salva(job["out"], h, run, valid, forme)
     produced = {}
     for rid in job["regions"]:
         reg = C.REGION_BY_ID[rid]
@@ -468,7 +458,7 @@ def render_step(job):
     def wanted(cid):
         allowed = C.CHART_BY_ID[cid].get("regions")
         return {r for r in job["regions"] if not allowed or r in allowed}
-    full = sorted(c for c, rs in produced.items() if rs >= wanted(c))
+    full = sorted(c for c in job["charts"] if all(c in o for o in forme.values()) and produced.get(c, set()) >= wanted(c))
     return h, full
 
 

@@ -1050,7 +1050,7 @@ function misura(data) {
   if (near.length >= 2 && Math.max(...ts) - Math.min(...ts) > 2.5) return { t: null, scarto: [Math.min(...ts), Math.max(...ts)], n: near.length };
   const ora = Math.max(...near.map(({ s }) => Date.parse(s.ora.replace("Z", ":00Z"))));
   return { t: med(ts), min: med(near.map(({ s }) => adj(s, s.tmin))), max: med(near.map(({ s }) => adj(s, s.tmax))), pioggia: med(near.map(({ s }) => s.pioggia_oggi)),
-    umidita: med(near.map(({ s }) => s.umidita)), n: near.length, nome: near[0].s.nome, ora: fClock.format(new Date(ora)) };
+    umidita: med(near.map(({ s }) => s.umidita)), n: near.length, nome: near[0].s.nome, ora: fClock.format(new Date(ora)), fa: (Date.now() - ora) / 6e4 };
 }
 /** "Altri dettagli" di un giorno: perché, ora per ora, montagna, scenari e storia della previsione. */
 function altriDettagli(data, d, prevName, today) {

@@ -29,7 +29,7 @@ NAMELESS = """() => [...document.querySelectorAll('a[href],button,select,input')
   .map((e) => e.outerHTML.slice(0, 120))"""
 PAGES = ["#citta", "#luoghi", "#citta/ostuni", "#citta/venezia", "#citta/brindisi", "#citta/pinzolo/madonna-di-campiglio", "#giorni/ostuni", "#dati/ostuni",
          "#allerta/brindisi", "#neve/pinzolo/madonna-di-campiglio", "#condividi/ostuni", "#radar", "#radar/ostuni", "#centraline/ostuni", "#neve", "#come-funziona",
-         "#ia-contro-fisica", "#carte/gfs/italia/t2m/24", "#confronto/gfs/ecmwf/italia/t2m/24", "#ensemble/gefs/europa/spaghetti/24", "#localita/ostuni/gefs"]
+         "#ia-contro-fisica", "#carte/gfs/italia/t2m/24", "#carte/gfs/europa/t2m/24", "#confronto/italia/t2m/24", "#ensemble/gefs/europa/spaghetti/24", "#localita/ostuni", "#verifica"]
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -203,22 +203,74 @@ class Sito(unittest.TestCase):
         self.assertIn("12,3°", p.inner_text("#rDati"))
 
     # ---------- appassionati ----------
+    DISEGNATA = "() => document.querySelectorAll('#cMappa svg path').length > 4"
+
     def test_carte(self):
         p = self.page("#carte/gfs/italia/t2m/24", DESK)
-        ok = "(n) => { const i = document.querySelector('.map img'); return i.src.includes(n) && i.complete && i.naturalWidth > 0; }"
-        p.wait_for_function(ok, arg="maps/gfs/italia/t2m/024.webp")
-        p.click("#next")
-        p.wait_for_function(ok, arg="t2m/030.webp")
-        self.assertTrue(p.url.endswith("#carte/gfs/italia/t2m/30"))
-        p.click(".side button.opt:has-text('ECMWF')")
-        p.wait_for_function(ok, arg="maps/ecmwf/italia/t2m/")
+        p.wait_for_function(self.DISEGNATA)
+        self.assertIn("Temperatura a 2 metri", p.inner_text("#lab"))
+        self.assertIn("+24 h", p.inner_text("#lab"))
+        p.keyboard.press("ArrowRight")
+        p.wait_for_function("location.hash === '#carte/gfs/italia/t2m/30'")
+        p.click('[data-a="modello"][data-v="ecmwf"]')
+        p.wait_for_function("location.hash === '#carte/ecmwf/italia/t2m/30'")
+        prima = p.inner_text(".c-letto")
+        box = p.locator("#cMappa svg").bounding_box()
+        p.mouse.click(box["x"] + 60, box["y"] + 60)
+        self.assertRegex(p.inner_text(".c-letto"), r"\d+,\d N, \d+,\d E")
+        self.assertNotEqual(prima, p.inner_text(".c-letto"))
+        self.assertEqual(self.errors, [])
+
+    def test_tutte_le_carte(self):
+        """Ogni carta si apre dall'elenco e si disegna, in Italia e in Europa."""
+        p = self.page("#carte/gfs/europa_ovest/z500/24")
+        p.click(".c-nome")
+        ids = p.eval_on_selector_all('[data-a="scegli"]', "(L) => L.map((b) => b.dataset.v)")
+        self.assertEqual(len(ids), 19)
+        for area in ("italia", "europa_ovest"):
+            for c in ids[:17]:
+                with self.subTest(carta=c, area=area):
+                    p.evaluate("(h) => { location.hash = h; }", f"#carte/gfs/{area}/{c}/24")
+                    p.wait_for_function("(c) => location.hash.includes(c) && document.querySelector('#cMappa svg')", arg=f"/{area}/{c}/")
+                    p.wait_for_function(self.DISEGNATA)
+                    self.assertNotIn("NaN", p.inner_html("#cMappa") + p.inner_text(".c-letto"))
+        self.assertEqual(self.errors, [])
+
+    def test_carte_immagini(self):
+        """Le aree grandi e gli scenari restano immagini."""
+        for h, u in (("#carte/gfs/europa/t2m/24", "maps/gfs/europa/t2m/024.webp"), ("#ensemble/gefs/europa/spaghetti/24", "maps/gefs/europa/spaghetti/024.webp")):
+            p = self.page(h, DESK)
+            p.wait_for_function("(n) => { const i = document.querySelector('#cMappa img'); return i && i.src.includes(n) && i.naturalWidth > 0; }", arg=u)
+            self.assertEqual(p.evaluate("location.hash"), h)
+
+    def test_confronto(self):
+        p = self.page("#confronto/italia/t850/24")
+        p.wait_for_function("document.querySelectorAll('.c-griglia svg').length === 2")
+        p.wait_for_function("document.querySelectorAll('.c-tabella td').length >= 2 && /\\d/.test(document.querySelector('.c-tabella td').textContent)")
+        p.click('[data-a="ia"][data-v="1"]')
+        p.wait_for_function("document.querySelector('.c-diff')")
+        self.assertEqual(self.errors, [])
+
+    def test_meteogramma_e_verifica(self):
+        p = self.page("#localita/roma")
+        p.wait_for_function("document.querySelector('#cScen svg') && document.querySelector('#cConf svg')")
+        prima = p.inner_text(".c-ora")
+        p.locator("#cScen input").focus()
+        p.keyboard.press("ArrowRight")
+        self.assertNotEqual(prima, p.inner_text(".c-ora"))
+        p.click('[data-a="vista"][data-v="verifica"]')
+        p.wait_for_selector(".c-calore td")
+        self.assertIn("Errore medio", p.inner_text("#lab"))
+        self.assertEqual(self.errors, [])
 
     def test_link_vecchi(self):
-        p = self.page("#gfs/italia/z500/12", DESK)
-        p.wait_for_function("location.hash === '#carte/gfs/italia/z500/12'")
+        for vecchio, nuovo in (("#gfs/italia/z500/12", "#carte/gfs/italia/z500/12"), ("#confronto/gfs/ecmwf/italia/t2m/24", "#confronto/italia/t2m/24"),
+                               ("#localita/ostuni/gefs", "#localita/ostuni")):
+            p = self.page(vecchio, DESK)
+            p.wait_for_function("(h) => location.hash === h", arg=nuovo)
 
     def test_carte_su_un_altro_indirizzo(self):
-        """Con maps_base nel manifest le immagini si chiedono lì."""
+        """Con maps_base nel manifest le carte si chiedono lì."""
         import json
         path = os.path.join(self.folder, "data", "manifest.json")
         with open(path, encoding="utf-8") as f:
@@ -226,8 +278,9 @@ class Sito(unittest.TestCase):
         try:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(dict(json.loads(text), maps_base="https://abc123.ventaglio-carte.pages.dev/"), f)
-            self.page("#carte/gfs/italia/t2m/24", DESK).wait_for_timeout(500)
-            self.assertTrue(any(re.match(r"https://abc123\.ventaglio-carte\.pages\.dev/maps/gfs/italia/t2m/024\.webp\?r=\d{10}$", u) for u in self.outside), self.outside[:5])
+            p = self.page("#carte/gfs/italia/t2m/24", DESK)
+            p.wait_for_selector(".c-guasto")
+            self.assertTrue(any(re.match(r"https://abc123\.ventaglio-carte\.pages\.dev/maps/gfs/f/italia/t2m/\d+\.json\?r=\d{10}$", u) for u in self.outside), self.outside[:5])
         finally:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)

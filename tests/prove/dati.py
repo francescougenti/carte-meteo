@@ -20,7 +20,7 @@ UTC = dt.timezone.utc
 def main(out):
     from PIL import Image, ImageDraw
 
-    from meteo import config as C, pioggia, stato, verifica
+    from meteo import carte, config as C, pioggia, stato, verifica
     now = dt.datetime.now(UTC)
     iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     run = (now - dt.timedelta(hours=6)).replace(minute=0, second=0, microsecond=0)
@@ -33,36 +33,54 @@ def main(out):
         with open(p, "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False)
 
-    # carte: due modelli, due aree, poche scadenze, immagini vuote delle misure vere
-    regions = ["italia", "europa"]
+    # carte: due modelli, poche scadenze; le forme leggere da campi inventati, immagini vuote delle misure vere per l'Europa intera
     size = {r["id"]: [round(x * C.DPI) for x in r["figsize"]] for r in C.REGIONS}
     steps = list(range(0, 49, 6))
-    img = {}
-    for r in regions:
-        im = Image.new("RGB", size[r], "white")
-        ImageDraw.Draw(im).rectangle([20, 60, size[r][0] - 20, size[r][1] - 60], fill="#cfe3d2", outline="black")
-        img[r] = im
+    im = Image.new("RGB", size["europa"], "white")
+    ImageDraw.Draw(im).rectangle([20, 60, size["europa"][0] - 20, size["europa"][1] - 60], fill="#cfe3d2", outline="black")
+    glat, glon = np.arange(72, 19.9, -0.5), np.arange(-30, 50.1, 0.5)
+    GX, GY = np.meshgrid(glon, glat)
 
-    def maps(mid, names):
-        for r in regions:
-            for c in names:
-                d = os.path.join(out, "maps", mid, r, c)
-                os.makedirs(d, exist_ok=True)
-                for h in steps:
-                    img[r].save(os.path.join(d, f"{h:03d}.webp"))
-    entry = lambda mid, names: dict(label=mid, short=mid.upper(), credit="prova", run=iso(run), updated=iso(now), regions=regions,  # noqa: E731
-                                    ext="webp", steps=[dict(h=h, run=iso(run), valid=iso(run + dt.timedelta(hours=h)), charts=names) for h in steps])
-    charts, prods = ["z500", "t2m"], [p["id"] for p in C.ENS_PRODUCTS][:1]
-    for mid in ("gfs", "ecmwf"):
-        maps(mid, charts)
-    maps("gefs", prods)
-    manifest = dict(models={m: entry(m, charts) for m in ("gfs", "ecmwf")}, ensembles={"gefs": dict(entry("gefs", prods), members=31, products=prods)},
+    def campi(h, k):
+        onda = np.sin((GX - h / 4 + 3 * k) / 7) * np.cos((GY - 45) / 9)
+        d = dict(z500=556 - (GY - 45) * 1.6 + 9 * onda, z1000=12 + 8 * onda, mslp=1014 + 14 * onda, t850=5 - (GY - 42) * .8 + 6 * onda, t500=-22 - (GY - 42) * .7 + 4 * onda,
+                 rh850=60 + 30 * onda, rh700=60 + 38 * onda, t2m=12 - (GY - 42) * .7 + 5 * onda, pwat=22 + 14 * onda, tcc=50 + 50 * onda, u10=6 * onda, v10=5 - 4 * onda,
+                 u250=45 + 25 * onda, v250=18 * onda, z250=1040 - (GY - 45) * 3 + 14 * onda, gust=12 + 9 * onda, fzl=1800 + 900 * onda, snow=np.maximum(0, 30 * onda - 12), cape=np.maximum(0, 900 * onda - 300))
+        return d if h == 0 else dict(d, tp6=np.maximum(0, 9 * onda - 3), tpcum=np.maximum(0, h * onda))
+
+    def maps(mid, names, k):
+        for c in names:
+            d = os.path.join(out, "maps", mid, "europa", c)
+            os.makedirs(d, exist_ok=True)
+            for h in steps:
+                im.save(os.path.join(d, f"{h:03d}.webp"))
+        if mid != "gefs":
+            for h in steps:
+                carte.salva(os.path.join(out, "maps", mid), h, run, run + dt.timedelta(hours=h), carte.scadenza(glat, glon, campi(h, k), charts, h))
+            carte.unisci(os.path.join(out, "maps", mid))
+    entry = lambda mid, names, aree: dict(label=mid, short=mid.upper(), credit="prova", run=iso(run), updated=iso(now), regions=aree, schema=C.SCHEMA,  # noqa: E731
+                                          ext="webp", charts=names, steps=[dict(h=h, run=iso(run), valid=iso(run + dt.timedelta(hours=h)), charts=[c for c in names if h or c not in ("prec6", "preccum")]) for h in steps])
+    charts, prods = [c["id"] for c in C.CHARTS], [p["id"] for p in C.ENS_PRODUCTS]
+    for k, mid in enumerate(("gfs", "ecmwf")):
+        maps(mid, ["z500", "t2m"], k)
+    maps("gefs", prods[:1], 0)
+    manifest = dict(models={m: entry(m, charts, [*carte.AREE, "europa"]) for m in ("gfs", "ecmwf")}, ensembles={"gefs": dict(entry("gefs", prods, ["europa"]), members=31, products=prods)},
                     generated=iso(now), groups=C.GROUPS, order=["gfs", "ecmwf", "gefs"],
-                    regions=[dict(id=r["id"], label=r["label"], px=size[r["id"]]) for r in C.REGIONS],
+                    regions=[dict(id=r["id"], label=r["label"], **(dict(forme=1) if r.get("forme") else dict(px=size[r["id"]]))) for r in C.REGIONS],
                     charts=[dict(id=c["id"], label=c["label"], group=c["group"], title=c["title"], regions=c.get("regions")) for c in C.CHARTS],
                     ens_products=[dict(id=p["id"], label=p["label"], title=p["title"]) for p in C.ENS_PRODUCTS],
                     cities=[dict(id=c["id"], name=c["name"]) for c in C.CITIES])
     put("manifest.json", manifest)
+    # meteogrammi
+    vals = [iso(run + dt.timedelta(hours=h)) for h in range(0, 241, 6)]
+    onde = lambda a, b, k: [round(a + b * math.sin(j / 3 + k), 1) for j in range(len(vals))]  # noqa: E731
+    citta = lambda f: {c["id"]: f(i) for i, c in enumerate(C.CITIES)}  # noqa: E731
+    for k, mid in enumerate(("gfs", "ecmwf")):
+        put(f"punti/{mid}.json", dict(model=mid, run=iso(run), h=list(range(0, 241, 6)), valid=vals, cities=citta(lambda i, k=k: dict(
+            t2m=onde(11, 4, k + i), t850=onde(3, 4, k), z500=onde(555, 9, k), mslp=onde(1015, 9, k), tp6=[None, *[max(0, v) for v in onde(0, 4, k)[1:]]], tcc=onde(50, 45, k),
+            wind10=onde(15, 10, k), gust=onde(30, 20, k), fzl=onde(1900, 600, k), snow=onde(1, 1, k)))))
+    put("ensemble/gefs.json", dict(model="gefs", run=iso(run), h=list(range(0, 241, 6)), valid=vals, members=31, cities=citta(lambda i: {
+        v: [onde(a, b, m / 12) for m in range(31)] for v, a, b in (("z500", 555, 9), ("t850", 3, 4), ("mslp", 1015, 9), ("t2m", 11, 4), ("tp6", 1, 4))})))
 
     # 900 centraline: una vicina a Ostuni, le altre sparse
     fields = ["codice", "nome", "lat", "lon", "quota", "t", "tmin", "tmax", "umidita", "pioggia_oggi", "intensita", "vento", "raffica", "dir", "ora", "affidabilita"]

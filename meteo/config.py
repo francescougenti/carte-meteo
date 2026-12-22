@@ -6,7 +6,7 @@ MAP_RECT = [0.008, 0.115, 0.984, 0.80]  # x, y, larghezza, altezza (frazione del
 CBAR_RECT = [0.10, 0.058, 0.80, 0.022]
 GRID_NX = 460  # punti della griglia di disegno in orizzontale
 IMG_EXT = "webp"  # immagini WebP senza perdita: circa 13% più leggere dei PNG
-SCHEMA = 4  # da aumentare quando cambiano carte o formato: forza il ridisegno di tutti i modelli (4: tutti i comuni)
+SCHEMA = 5  # da aumentare quando cambiano carte o formato: forza il ridisegno di tutti i modelli (5: carte in forme leggere)
 
 LAND = "#ece6d8"
 SEA = "#d6e2ea"
@@ -16,15 +16,16 @@ LAKE = "#d6e2ea"
 # Aree geografiche
 # proj: ("lcc", lon0, lat0, (par1, par2)) oppure ("nps", lon0, lat_bordo)
 # centers: raggio di ricerca dei centri di alta/bassa pressione (km); arrows: frecce in orizzontale
+# forme: l'area non è un'immagine, il sito la disegna dai tracciati di carte.py (gli stessi nomi in carte.AREE)
 # --------------------------------------------------------------------------------------
 REGIONS = [
-    dict(id="italia", label="Italia", proj=("lcc", 12.5, 42.0, (38.0, 46.0)),
+    dict(id="italia", label="Italia", forme=True, proj=("lcc", 12.5, 42.0, (38.0, 46.0)),
          extent=(6.0, 19.5, 35.8, 47.4), figsize=(8.8, 8.7),
          isobar=2, centers=450, grid=5, arrows=22),
-    dict(id="europa_ovest", label="Europa occidentale", proj=("lcc", 5.0, 47.0, (40.0, 55.0)),
+    dict(id="europa_ovest", label="Europa", forme=True, proj=("lcc", 5.0, 47.0, (40.0, 55.0)),
          extent=(-16.0, 24.0, 34.0, 60.0), figsize=(9.6, 7.9),
          isobar=4, centers=800, grid=10, arrows=26),
-    dict(id="europa", label="Europa", proj=("lcc", 10.0, 50.0, (40.0, 60.0)),
+    dict(id="europa", label="Europa e Atlantico", proj=("lcc", 10.0, 50.0, (40.0, 60.0)),
          extent=(-30.0, 48.0, 29.0, 72.0), figsize=(9.6, 7.9),
          isobar=4, centers=1000, grid=10, arrows=28),
     dict(id="emisfero_nord", label="Emisfero Nord", proj=("nps", 10.0, 22.0),
@@ -35,6 +36,7 @@ REGIONS = [
          isobar=4, centers=1000, grid=10, arrows=28),
 ]
 REGION_BY_ID = {r["id"]: r for r in REGIONS}
+IMMAGINI = [r["id"] for r in REGIONS if not r.get("forme")]  # aree disegnate come immagini
 
 # --------------------------------------------------------------------------------------
 # Scale di colore (ancore interpolate sul numero di classi necessario)

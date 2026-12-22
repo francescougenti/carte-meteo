@@ -122,6 +122,8 @@ function oreDa(data) {
     if (rows.length) for (const r of rows) out.push({ d, i, h: r[0], t: r[1], mm: r[2] || 0, nubi: r[3], kmh: r[4], dir: r[5], code: r[6], notte: !!r[7], passo: r[8] || 1 });
     else if (d.fasce) d.fasce.forEach((x, k) => { if (x && !(d.data === oggi && (k + 1) * 6 <= h.hourNow())) out.push({ d, i, h: [3, 9, 15, 21][k], fascia: k, t: x.t, mm: x.mm || 0, nubi: { sereno: 10, "poco-nuvoloso": 40, nuvoloso: 70 }[x.codice] ?? 95, kmh: d.vento?.kmh, dir: d.vento?.dir, code: x.codice, notte: k === 0 || k === 3, passo: 6 }); });
   });
+  const p = out[0], m = p && p.d.data === oggi && p.fascia == null && p.h <= h.hourNow() ? C.misura(data) : null;
+  if (m && m.t != null && m.fa <= 100 && Math.abs(m.t - p.t) <= 5) p.t = m.t;  // adesso vale la misura delle centraline, se c'è
   return out.filter((x) => x.t != null).slice(0, 32).map((x) => ({ ...x, nubi: x.nubi ?? 50, ora: x.mm / x.passo }));
 }
 function nomeOra(o) {
@@ -517,8 +519,9 @@ async function luoghi(root) {
   root.addEventListener("click", stellaClick);
   const prima = V.fine; V.fine = () => { root.removeEventListener("click", stellaClick); if (prima) prima(); };
   window.dispatchEvent(new CustomEvent("ventaglio:luoghi"));
+  const st = C.loadStations().catch(() => {});
   await Promise.all(L.map(async (l, i) => {
-    let x = null; try { const r = await C.previsione(l.id); if (r) x = { o: oreDa(r)[0] }; } catch (e) { /* resta il nome */ }
+    let x = null; try { await st; const r = await C.previsione(l.id); if (r) x = { o: oreDa(r)[0] }; } catch (e) { /* resta il nome */ }
     const e = root.querySelector(`.striscia[data-id="${CSS.escape(l.id)}"]`); if (e) e.outerHTML = striscia(l, i, x);
   }));
 }
@@ -611,6 +614,6 @@ window.Ventaglio = {
   luoghi(root) { this.chiudi(); return luoghi(root); },
   chiudi() { if (V.fine) { const f = V.fine; V.fine = null; f(); } },
   // per le storie da condividere
-  parti: { oreDa, giorni, fasceGiorno, pezzi, simbolo, cielo, cieloDi, iconaGiorno, nomeGiorno, pioggiaDi, geoItalia, xyItalia, nome, stato, cieloGiorno, nevoso, gradi, NUVOLA, lim, rgb, BLUP, istante },
+  parti: { ic, oreDa, giorni, fasceGiorno, pezzi, simbolo, cielo, cieloDi, iconaGiorno, nomeGiorno, pioggiaDi, geoItalia, xyItalia, nome, stato, cieloGiorno, nevoso, gradi, NUVOLA, lim, rgb, BLUP, istante },
 };
 })();

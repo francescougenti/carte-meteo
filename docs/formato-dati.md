@@ -247,6 +247,17 @@ Le carte della pioggia dei singoli giorni (`meteo/pioggia.py`, forme leggere in 
 Riquadro: proiezione di Mercatore, angolo in alto a sinistra 4,4° E 47,75° N, 24 punti per grado di longitudine, 390 × 350 punti; i tracciati sono in decimi di punto.
 Lo stesso riquadro vale per `site/geo/italia.json` (coste e regioni, creato da `tools/prepara_forme_geo.py`).
 
+## `maps/<modello>/f/<area>/<carta>/<blocco>.json`
+Le carte di Italia (`italia`) ed Europa (`europa_ovest`) in forme leggere (`meteo/carte.py`); le disegna `site/carte.js`. Un file ha due giorni di scadenze: `blocco` = ore dal 1970 diviso 48.
+
+- `p`: per ogni scadenza `[h, corsa, validità]`, in minuti dal 1970; le altre liste hanno lo stesso ordine.
+- `z`: le zone di colore, un tracciato per soglia (valori sopra la soglia; `"*"` tutto il riquadro). Soglie e colori sono in `site/geo/carte.json`.
+- `g`: la griglia dei valori, due caratteri per casella (posizione lungo `scala`, vedi `codifica()`), da ovest a est e da sud a nord.
+- `a`: frecce del vento, un carattere per punto ogni 26 punti; `d`: la linea dello zero (temperatura a 2 metri, neve).
+- Le cartelle `_mslp`, `_z500` e `_z250` hanno le linee, comuni a più carte: `d` tracciato, `e` etichette `[x, y, valore]`, `c` centri `["A"|"B", x, y, hPa]`, `g` griglia.
+
+Riquadri di 390 × 364 punti in proiezione di Mercatore, tracciati in quarti di punto: Italia da 4,4° E 47,75° N con 24 punti per grado, Europa da 7° O 57° N con 11,4.
+
 ## `data/campioni/<modello>.npz`
 
 File interni (NumPy) con i valori di ogni modello sui luoghi: `ids`, `h`, `valid`, `run`, `orog` (quota del terreno nel modello)

@@ -18,12 +18,16 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 import numpy as np
 
 from . import config as C
-from . import allerte, citta, ensemble, grib, luoghi, mare, neve, orario, points, sci, stato, stazioni, verifica, verifica_zone
+from . import allerte, carte, citta, ensemble, grib, luoghi, mare, neve, orario, points, sci, stato, stazioni, verifica, verifica_zone
 from .sources import MODELS, UTC, download, log
 
 
 def iso(t):
     return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def minuti(s):
+    return carte.minuti(parse_iso(s))
 
 
 def parse_iso(s):
@@ -47,7 +51,7 @@ def load_manifest(public):
 
 def save_manifest(public, m):
     m["generated"] = iso(dt.datetime.now(UTC))
-    m["regions"] = [dict(id=r["id"], label=r["label"], px=[round(x * C.DPI) for x in r["figsize"]]) for r in C.REGIONS]
+    m["regions"] = [dict(id=r["id"], label=r["label"], **(dict(forme=1) if r.get("forme") else dict(px=[round(x * C.DPI) for x in r["figsize"]]))) for r in C.REGIONS]
     m["groups"] = C.GROUPS
     m["charts"] = [dict(id=c["id"], label=c["label"], group=c["group"], title=c["title"], regions=c.get("regions"))
                    for c in C.CHARTS]
@@ -263,6 +267,8 @@ def finalize(model, run, public, stage, results, manifest, regions, charts):
             r0, v0 = parse_iso(e["run"]), parse_iso(e["valid"])
             if v0 > last_valid and run.time - dt.timedelta(hours=12) <= r0 < run.time \
                     and old.get("ext", "png") == C.IMG_EXT:
+                if old.get("schema", 1) < C.SCHEMA:  # carte di un formato precedente: non si mescolano
+                    continue
                 for rid in regions:
                     for cid in e["charts"]:
                         src = os.path.join(final, rid, cid, f"{e['h']:03d}.{old.get('ext', 'png')}")
@@ -272,6 +278,8 @@ def finalize(model, run, public, stage, results, manifest, regions, charts):
                             shutil.move(src, dst)
                 steps.append(e)
                 kept += 1
+    tenute = {(minuti(e["run"]), e["h"]) for e in steps if e["run"] != run.iso}
+    carte.unisci(stage, final, lambda p: (p[1], p[0]) in tenute)
     if os.path.isdir(final):
         os.rename(final, final + ".old")
     os.rename(stage, final)
@@ -280,7 +288,8 @@ def finalize(model, run, public, stage, results, manifest, regions, charts):
     used = [c for c in charts if any(c in e["charts"] for e in steps)]
     manifest["models"][model.id] = dict(
         label=model.long_label, short=model.label, credit=model.credit, run=run.iso,
-        updated=iso(dt.datetime.now(UTC)), steps=steps, charts=used, regions=regions, ext=C.IMG_EXT,
+        updated=iso(dt.datetime.now(UTC)), steps=steps, charts=used,
+        regions=[*carte.AREE, *regions], ext=C.IMG_EXT,
         schema=C.SCHEMA)
     if kept:
         log(f"  tenute {kept} scadenze lunghe della corsa precedente")
@@ -376,7 +385,7 @@ def main(argv=None):
     ap.add_argument("--charts", help="solo queste carte (prove)")
     a = ap.parse_args(argv)
 
-    all_regions = a.regions.split(",") if a.regions else [r["id"] for r in C.REGIONS]
+    all_regions = a.regions.split(",") if a.regions else C.IMMAGINI
     charts = a.charts.split(",") if a.charts else [c["id"] for c in C.CHARTS]
     only = [int(s) for s in a.steps.split(",")] if a.steps else None
     manifest = load_manifest(a.public)
