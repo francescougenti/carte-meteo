@@ -1,0 +1,96 @@
+"""Un sito in miniatura con dati finti ma di oggi, per le prove nel browser: python tests/prove/dati.py CARTELLA"""
+import datetime as dt
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
+os.environ["METEO_RADAR_API"] = "http://127.0.0.1:9/"  # nessuna rete nelle prove
+UTC = dt.timezone.utc
+
+
+def main(out):
+    from PIL import Image, ImageDraw
+
+    from meteo import config as C, stato, verifica
+    now = dt.datetime.now(UTC)
+    iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    run = (now - dt.timedelta(hours=6)).replace(minute=0, second=0, microsecond=0)
+    run = run.replace(hour=run.hour // 6 * 6)
+    subprocess.run([sys.executable, os.path.join(ROOT, "tests", "fake_campioni.py"), out, run.strftime("%Y%m%d%H"), "1"], check=True)
+
+    def put(name, obj):
+        p = os.path.join(out, "data", name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False)
+
+    # carte: due modelli, due aree, poche scadenze, immagini vuote delle misure vere
+    regions = ["italia", "europa"]
+    size = {r["id"]: [round(x * C.DPI) for x in r["figsize"]] for r in C.REGIONS}
+    steps = list(range(0, 49, 6))
+    img = {}
+    for r in regions:
+        im = Image.new("RGB", size[r], "white")
+        ImageDraw.Draw(im).rectangle([20, 60, size[r][0] - 20, size[r][1] - 60], fill="#cfe3d2", outline="black")
+        img[r] = im
+
+    def maps(mid, names):
+        for r in regions:
+            for c in names:
+                d = os.path.join(out, "maps", mid, r, c)
+                os.makedirs(d, exist_ok=True)
+                for h in steps:
+                    img[r].save(os.path.join(d, f"{h:03d}.webp"))
+    entry = lambda mid, names: dict(label=mid, short=mid.upper(), credit="prova", run=iso(run), updated=iso(now), regions=regions,  # noqa: E731
+                                    ext="webp", steps=[dict(h=h, run=iso(run), valid=iso(run + dt.timedelta(hours=h)), charts=names) for h in steps])
+    charts, prods = ["z500", "t2m"], [p["id"] for p in C.ENS_PRODUCTS][:1]
+    for mid in ("gfs", "ecmwf"):
+        maps(mid, charts)
+    maps("gefs", prods)
+    manifest = dict(models={m: entry(m, charts) for m in ("gfs", "ecmwf")}, ensembles={"gefs": dict(entry("gefs", prods), members=31, products=prods)},
+                    generated=iso(now), groups=C.GROUPS, order=["gfs", "ecmwf", "gefs"],
+                    regions=[dict(id=r["id"], label=r["label"], px=size[r["id"]]) for r in C.REGIONS],
+                    charts=[dict(id=c["id"], label=c["label"], group=c["group"], title=c["title"], regions=c.get("regions")) for c in C.CHARTS],
+                    ens_products=[dict(id=p["id"], label=p["label"], title=p["title"]) for p in C.ENS_PRODUCTS],
+                    cities=[dict(id=c["id"], name=c["name"]) for c in C.CITIES])
+    put("manifest.json", manifest)
+
+    # 900 centraline: una vicina a Ostuni, le altre sparse
+    fields = ["codice", "nome", "lat", "lon", "quota", "t", "tmin", "tmax", "umidita", "pioggia_oggi", "intensita", "vento", "raffica", "dir", "ora", "affidabilita"]
+    when = now.strftime("%Y-%m-%dT%H:%MZ")
+    rows = [["prova0", "Ostuni Prova", 40.735, 17.580, 210.0, 12.3, 8.1, 13.0, 70.0, 0.0, 0.0, 5.0, 9.0, 200.0, when, 99]]
+    for k in range(900):
+        lat, lon = round(37 + 9.5 * ((k * 0.618) % 1), 3), round(7.5 + 10.5 * ((k * 0.7548) % 1), 3)
+        if abs(lat - 40.735) < 0.3 and abs(lon - 17.58) < 0.4:
+            continue
+        rows.append([f"p{k}", f"Centralina {k}", lat, lon, 100.0,
+                     round(10 + 4 * math.sin(k), 1), 6.0, 14.0, 70.0, 0.0, 0.0, 5.0, 9.0, 200.0, when, 98])
+    put("stazioni.json", dict(formato=2, aggiornato=iso(now), campi=fields, stazioni=rows, controlli={}, fonte="prova", link="https://example.org"))
+
+    put("sci.json", dict(formato=1, aggiornato=iso(now), fonte_aggiornata=iso(now), totale=dict(comprensori=1, aperti=1, impianti=[17, 21], km=[52.1, 59]),
+                         fonte="prova", link="https://example.org", comprensori=[dict(
+                             id="madonna-di-campiglio", nome="Madonna di Campiglio", regione="Trentino", lat=46.227, lon=10.827, stato="open", controllato=iso(now),
+                             impianti=[17, 21], piste=[34, 41], km=[52.1, 59], neve=[52, 107, None], valanghe=3,
+                             modello=dict(valle=57, cima=67, quota=2120, cima_3g=57), comune="pinzolo/madonna-di-campiglio",
+                             comune_nome="Madonna di Campiglio", comune_km=0.1)]))
+    day = now.date()
+    put("allerte.json", dict(formato=1, bollettino="prova", nome="Bollettino di prova", emesso=iso(now), oggi=day.isoformat(),
+                             domani=(day + dt.timedelta(days=1)).isoformat(), link="https://example.org", rischi=["idraulico", "temporali", "idrogeologico"],
+                             fonte="prova", aggiornato=iso(now), zone=[dict(nome="Zona di prova", oggi=[0, 2, 0], domani=[0, 0, 0])], comuni={"brindisi": 0}))
+    cases = [(f"2026-01-{k + 1:02d}", {"ecmwf": (1.0, 1.4), "gfs": (1.5, 2.5), "aifs": (-1.2, 2.2), "icon-eu": (0.8, 1.1)}) for k in range(20)]
+    lead = {k: verifica.table(cases) for k in ("1", "3", "5")}
+    put("verifica/classifica.json", dict(formato=1, aggiornato=iso(now), finestra=30, giorni=20, dal="2026-01-01", al="2026-01-20", italia=lead,
+                                         stazioni={"LIBR": dict(nome="Brindisi/Casale", lat=40.658, lon=17.947, giorni=20, anticipo=lead)}))
+    put("verifica/osservazioni.json", dict(aggiornato=iso(now)))
+    stato.update(out, manifest)
+    shutil.copytree(os.path.join(ROOT, "site"), out, dirs_exist_ok=True)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

@@ -2,8 +2,11 @@
 
 Usa solo la libreria standard di Python, così il controllo orario non richiede installazioni.
 
-GFS   -> NOAA/NCEP, file GRIB2 0.25° su AWS (Open Data) con ripiego su NOMADS
-ECMWF -> ECMWF Open Data (IFS 0.25°, licenza CC BY 4.0) con ripiego sul mirror AWS
+Ogni modello ha più copie ufficiali con gli stessi identici file. Si parte dalla più veloce e, pezzo per pezzo,
+se una non risponde o è troppo lenta si passa subito alla successiva (vedi COPIE e fetch):
+
+GFS   -> NOAA/NCEP, file GRIB2 0.25°: AWS, Google Cloud, NOMADS
+ECMWF -> ECMWF Open Data (IFS 0.25°, licenza CC BY 4.0): Google Cloud, data.ecmwf.int, AWS
 """
 import datetime as dt
 import json
@@ -28,6 +31,24 @@ def now_utc():
     return dt.datetime.now(UTC)
 
 
+MIN_SPEED = 40_000   # byte al secondo: sotto, dopo SLOW_AFTER secondi, il server si considera fermo
+SLOW_AFTER = 45
+
+
+def read_all(r):
+    """Legge la risposta; se il server manda i dati col contagocce lascia perdere invece di aspettare per ore."""
+    t0, parts, n = time.time(), [], 0
+    while True:
+        b = r.read(1 << 20)
+        if not b:
+            return b"".join(parts)
+        parts.append(b)
+        n += len(b)
+        dt_ = time.time() - t0
+        if dt_ > SLOW_AFTER and n / dt_ < MIN_SPEED:
+            raise TimeoutError(f"server troppo lento ({n / dt_ / 1000:.0f} kB/s)")
+
+
 def http_get(url, rng=None, timeout=90, tries=4):
     """GET con eventuale intervallo di byte (rng = (inizio, fine) oppure (inizio, None))."""
     err = None
@@ -38,7 +59,7 @@ def http_get(url, rng=None, timeout=90, tries=4):
         try:
             req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                data = r.read()
+                data = read_all(r)
                 if rng and r.status == 200:  # il server ha ignorato l'intervallo
                     data = data[rng[0]: None if rng[1] is None else rng[1] + 1]
                 return data
@@ -48,8 +69,65 @@ def http_get(url, rng=None, timeout=90, tries=4):
             err = e
         except Exception as e:  # rete instabile: riprova
             err = e
-        time.sleep(3 * (k + 1) ** 2)
+        if k < tries - 1:
+            time.sleep(3 * (k + 1) ** 2)
     raise err
+
+
+# --------------------------------------------------------------------------------------
+# Copie degli stessi file su server diversi
+# --------------------------------------------------------------------------------------
+COPIE = [
+    ["https://storage.googleapis.com/ecmwf-open-data", "https://data.ecmwf.int/forecasts",
+     "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com"],
+    ["https://noaa-gfs-bdp-pds.s3.amazonaws.com", "https://storage.googleapis.com/global-forecast-system",
+     "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod"],
+    ["https://noaa-gefs-pds.s3.amazonaws.com", "https://storage.googleapis.com/gfs-ensemble-forecast-system",
+     "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod"],
+]
+PAUSA = 300          # secondi in cui una copia che ha dato problemi va in fondo alla fila
+_guasti = {}         # copia -> (errori di fila, ora dell'ultimo)
+
+
+def copies_of(url):
+    """Lo stesso file su tutte le copie: prima quella chiesta, in fondo quelle che adesso danno problemi."""
+    for group in COPIE:
+        root = next((r for r in group if url.startswith(r + "/")), None)
+        if root:
+            order = [root] + [r for r in group if r != root]
+            bad = {r for r in order if _guasti.get(r, (0, 0))[0] >= 3 and time.time() - _guasti[r][1] < PAUSA}
+            return [(r, r + url[len(root):]) for r in sorted(order, key=lambda r: r in bad)]
+    return [(None, url)]
+
+
+def fetch(url, rng=None):
+    """Scarica un file, o un suo pezzo, dalla prima copia che risponde bene. Un 404 vale solo se manca dappertutto."""
+    todo = copies_of(url)
+    if len(todo) == 1:
+        return http_get(url, rng)
+    errors = []
+    for round_ in range(3):
+        if round_:
+            time.sleep(10 * round_)
+        for root, u in list(todo):
+            try:
+                data = http_get(u, rng, timeout=30, tries=1)
+                if rng and rng[1] is not None and len(data) != rng[1] - rng[0] + 1:
+                    raise IOError("pezzo incompleto")
+                _guasti.pop(root, None)
+                return data
+            except urllib.error.HTTPError as e:
+                errors.append(e)
+                if e.code in (403, 404):
+                    todo.remove((root, u))  # lì il file non c'è (ancora)
+                    continue
+                _guasti[root] = (_guasti.get(root, (0, 0))[0] + 1, time.time())
+            except Exception as e:
+                errors.append(e)
+                _guasti[root] = (_guasti.get(root, (0, 0))[0] + 1, time.time())
+        if not todo:
+            break
+    raise next((e for e in errors if getattr(e, "code", 0) not in (403, 404)), errors[0])
 
 
 def http_exists(url, timeout=30):
@@ -68,17 +146,6 @@ def http_exists(url, timeout=30):
         except Exception:
             pass
     return False
-
-
-def first_working(urls, fetch):
-    """Prova le sorgenti in ordine e restituisce (url, dati) della prima che risponde."""
-    err = None
-    for u in urls:
-        try:
-            return u, fetch(u)
-        except Exception as e:
-            err = e
-    raise err
 
 
 def cycles_back(n=6):
@@ -116,10 +183,7 @@ class GFS:
     chart_label = "GFS 0.25°"
     credit = "Dati: NOAA/NCEP – GFS 0.25°"
     max_step = 192
-    roots = [
-        os.environ.get("METEO_GFS_ROOT") or "https://noaa-gfs-bdp-pds.s3.amazonaws.com",
-        "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod",
-    ]
+    roots = [os.environ["METEO_GFS_ROOT"]] if os.environ.get("METEO_GFS_ROOT") else COPIE[1]
     # campo -> (variabile, livello) nell'indice .idx
     FIELDS = {
         "mslp": ("PRMSL", "mean sea level"),
@@ -153,8 +217,6 @@ class GFS:
         return f"{root}/gfs.{d}/{h}/atmos/gfs.t{h}z.pgrb2.0p25.f{fh:03d}"
 
     def latest(self):
-        if os.environ.get("METEO_GFS_ROOT"):
-            self.roots = self.roots[:1]
         for t in cycles_back():
             for root in self.roots:
                 if http_exists(self.url(root, t, self.max_step) + ".idx"):
@@ -178,8 +240,8 @@ class GFS:
 
     def plan(self, run, fh):
         """Restituisce {campo: (url, (inizio, fine), sotto-messaggio)}."""
-        roots = [run.root] + [r for r in self.roots if r != run.root]
-        url, idx = first_working([self.url(r, run.time, fh) for r in roots], lambda u: http_get(u + ".idx"))
+        url = self.url(run.root, run.time, fh)
+        idx = fetch(url + ".idx")
         recs = self.parse_idx(idx.decode())
         when = "anl" if fh == 0 else f"{fh} hour fcst"
         out = {}
@@ -240,10 +302,10 @@ class ECMWF:
     credit = "Dati: ECMWF Open Data – IFS 0.25° (licenza CC BY 4.0)"
     max_step = 240
     short_step = 144  # le corse delle 06 e 18 UTC arrivano a +144 h
-    roots = [
-        os.environ.get("METEO_ECMWF_ROOT") or "https://data.ecmwf.int/forecasts",
-        "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com",
-    ]
+    roots = [os.environ["METEO_ECMWF_ROOT"]] if os.environ.get("METEO_ECMWF_ROOT") else COPIE[0]
+    # la prima copia è circa 25 volte più veloce delle altre ma riceve i file pochi minuti dopo (gli scenari fino a un'ora):
+    # se la corsa manca solo lì la si aspetta, a meno che siano passate troppe ore
+    patience = dt.timedelta(hours=8, minutes=45)
     # campo -> (nomi possibili del parametro, tipo di livello, livello)
     FIELDS = {
         "mslp": (["msl"], "sfc", None),
@@ -291,11 +353,9 @@ class ECMWF:
         return f"{root}/{d}/{h}z/{self.path}/0p25/{stream}/{d}{h}0000-{step}h-{stream}-fc.grib2"
 
     def latest(self):
-        if os.environ.get(self.env_root):
-            self.roots = self.roots[:1]
         for t in cycles_back():
             streams = ["oper"] if t.hour in (0, 12) or self.path != "ifs" else ["oper", "scda"]
-            for root in self.roots:
+            for root in self.roots if now_utc() - t > self.patience else self.roots[:1]:
                 for stream in streams:
                     u = self.url(root, t, self.last_step(t), stream)
                     if http_exists(u[: -len(".grib2")] + ".index"):
@@ -303,10 +363,8 @@ class ECMWF:
         return None
 
     def plan(self, run, step):
-        roots = [run.root] + [r for r in self.roots if r != run.root]
-        url, text = first_working([self.url(r, run.time, step, run.stream) for r in roots],
-                                  lambda u: http_get(u[: -len(".grib2")] + ".index"))
-        text = text.decode()
+        url = self.url(run.root, run.time, step, run.stream)
+        text = fetch(url[: -len(".grib2")] + ".index").decode()
         entries = [json.loads(line) for line in text.splitlines() if line.strip()]
         out = {}
         fields = dict(self.FIELDS, **(self.STEP0 if step == 0 else {}))
@@ -400,10 +458,7 @@ class AIFS(ECMWF):
     env_root = "METEO_AIFS_ROOT"
     regions = ["italia", "europa"]
     max_step = 240
-    roots = [
-        os.environ.get("METEO_AIFS_ROOT") or "https://data.ecmwf.int/forecasts",
-        "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com",
-    ]
+    roots = [os.environ["METEO_AIFS_ROOT"]] if os.environ.get("METEO_AIFS_ROOT") else COPIE[0]
     FIELDS = dict(ECMWF.FIELDS)
     FIELDS.update({
         "rh850": (["r"], "pl", "850"),  # AIFS non dà l'umidità relativa: si ricava da q e T
@@ -515,10 +570,6 @@ try:  # numpy serve solo per convert() durante la generazione, non al controllo 
     import numpy as np
 except ImportError:  # pragma: no cover
     np = None
-
-def fetch(url, rng):
-    return http_get(url, rng)
-
 
 def download(plan, threads=8):
     """Scarica in parallelo i pezzi di GRIB indicati dal piano. Restituisce {campo: (byte, sub)}.

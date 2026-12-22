@@ -82,13 +82,33 @@ function kmTo(a, b) {
   const h = Math.sin(la / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(lo / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));
 }
-// lontano le centraline sono puntini, da vicino il simbolo intero
-function stationZoom() {
-  if (!R.map) return;
-  const z = R.map.getZoom(), el = R.map.getContainer();
-  el.classList.toggle("st-z-lo", z <= 6);
-  el.classList.toggle("st-z-7", z === 7);
-  el.classList.toggle("st-z-8", z === 8);
+// Le centraline sono quasi mille: si disegnano tutte su una sola tela invece che con un elemento a testa.
+// Da lontano sono puntini, da vicino il simbolo intero (palo con anemometro e capannina); i dati si leggono toccandole.
+const SYMBOL = { lines: "M12 6v14.5M8 20.5h8M5 6h14", fills: "M7.1 6a2.3 2.3 0 1 1-4.6 0a2.3 2.3 0 1 1 4.6 0zM21.5 6a2.3 2.3 0 1 1-4.6 0a2.3 2.3 0 1 1 4.6 0zM8.3 10.3h7.4v5.8h-7.4z" };
+const stationSize = (z) => (z <= 6 ? 9 : z === 7 ? 17 : z === 8 ? 21 : 25);
+function stationClass() {
+  if (R.Station) return R.Station;
+  const lines = new Path2D(SYMBOL.lines), fills = new Path2D(SYMBOL.fills);
+  R.Station = L.CircleMarker.extend({
+    _project() { this._radius = stationSize(this._map.getZoom()) / 2; L.CircleMarker.prototype._project.call(this); },
+    _updatePath() {
+      const rd = this._renderer;
+      if (!rd._drawing || this._empty()) return;
+      const c = rd._ctx, p = this._point, r = this._radius, k = (r * 2 * 0.78) / 24, col = R.stColors, ink = this.hot ? col.hot : col.ink;
+      c.save();
+      c.translate(p.x, p.y);
+      c.beginPath(); c.arc(0, 0, r - 0.75, 0, 2 * Math.PI);
+      c.fillStyle = col.panel; c.fill();
+      c.lineWidth = 1.5; c.strokeStyle = ink; c.stroke();
+      if (r > 6) {
+        c.scale(k, k); c.translate(-12, -12.6);
+        c.lineWidth = 2.2; c.lineCap = "round"; c.stroke(lines);
+        c.fillStyle = ink; c.fill(fills);
+      }
+      c.restore();
+    },
+  });
+  return R.Station;
 }
 
 function baseLayers() {
@@ -161,7 +181,6 @@ window.Radar = {
     const lp = R.map.createPane("labels");
     lp.style.zIndex = 450; lp.style.pointerEvents = "none";
     R.map.createPane("stations").style.zIndex = 460;
-    R.map.on("zoomend", stationZoom);
     if (place && place.lat != null) R.map.setView([place.lat, place.lon], 8);
     else R.map.fitBounds(ITALY);
     baseLayers();
@@ -191,7 +210,7 @@ window.Radar = {
         window.Radar.stations(cb.checked);
       });
     }).catch(() => {});
-    R.obs = new MutationObserver(() => R.map && baseLayers());
+    R.obs = new MutationObserver(() => { if (!R.map) return; baseLayers(); if (R.stLayer) window.Radar.stations(true); });
     R.obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   },
   async stations(on) {
@@ -200,29 +219,34 @@ window.Radar = {
     const d = R.stData;
     if (!d) return;
     const F = Object.fromEntries(d.campi.map((k, i) => [k, i]));
-    // il simbolo della centralina, senza colori né numeri: i dati si leggono toccandola
-    const icon = L.divIcon({ className: "st-mk", iconSize: null, html: `<svg viewBox="0 0 24 24" aria-hidden="true">${window.Citta.stationPath}</svg>` });
+    const css = getComputedStyle(document.documentElement), color = (v) => css.getPropertyValue(v).trim();
+    R.stColors = { panel: color("--panel"), ink: color("--ink"), hot: color("--alta") };
+    const Station = stationClass(), touch = matchMedia("(pointer: coarse)").matches;
+    const renderer = R.stRenderer || (R.stRenderer = L.canvas({ pane: "stations", padding: 0.3, tolerance: touch ? 9 : 3 }));
     R.stLayer = L.layerGroup();
     const place = R.place;
     for (const r of d.stazioni) {
       if (r[F.t] == null) continue;
       const s = Object.fromEntries(Object.entries(F).map(([k, i]) => [k, r[i]]));
-      const m = L.marker([s.lat, s.lon], { icon, pane: "stations", title: s.nome, alt: `Centralina ${s.nome}`, keyboard: true, riseOnHover: true });
+      const m = new Station([s.lat, s.lon], { renderer, pane: "stations" });
       m.bindPopup(() => {
         const dist = place && place.lat != null ? kmTo(place, s) : null;
         return `<h3>${esc(s.nome)}</h3>${window.Citta.stationDetail(s, dist, dist != null && dist < 60 ? place.nome : "")}`;
       }, { className: "st-pop", maxWidth: 300, autoPanPadding: [16, 16] });
+      if (!touch) {
+        m.bindTooltip(esc(s.nome), { direction: "top", offset: [0, -10] });
+        m.on("mouseover mouseout", (e) => { m.hot = e.type === "mouseover"; m.redraw(); });
+      }
       m.addTo(R.stLayer);
     }
     R.stLayer.addTo(R.map);
-    stationZoom();
   },
   close() {
     clearTimeout(R.timer); R.timer = null;
     clearInterval(R.poll); R.poll = null;
     if (R.obs) { R.obs.disconnect(); R.obs = null; }
     if (R.map) { R.map.remove(); R.map = null; }
-    R.layers = []; R.times = []; R.base = null; R.labels = null; R.root = null; R.stLayer = null; R.stData = null;
+    R.layers = []; R.times = []; R.base = null; R.labels = null; R.root = null; R.stLayer = null; R.stData = null; R.stRenderer = null;
   },
 };
 })();

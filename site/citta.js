@@ -1217,7 +1217,7 @@ function cityPage(data) {
         <h1${name.length > 13 ? ' class="long"' : ""}><span class="c-name">${esc(name)}${data.sigla && (data.zona || data.capoluogo === false) ? ` <span class="c-prov" title="${esc(String(data.provincia || "").split("/")[0])}">(${esc(data.sigla)})</span>` : ""}</span><button type="button" class="share" id="share" aria-label="Condividi la previsione" title="Condividi la previsione">${SHARE}</button><button type="button" class="star" id="star" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}" title="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${STAR}</button></h1>
         <p class="where">${inComune}${esc(where)}</p>
       </div>
-      <div class="c-tools">${search("Cerca un altro luogo", `<a class="radar-btn" href="#radar/${esc(data.id)}">${RADAR_ICON}<span>Radar</span></a>`)}</div>
+      <div class="c-tools">${search("Cerca un altro luogo", `<a class="radar-btn" href="#radar/${esc(data.id)}" aria-label="Radar della pioggia">${RADAR_ICON}<span>Radar</span></a>`)}</div>
     </header>
     ${favChips(data.id)}
     ${nota ? `<p class="note">${esc(nota)}</p>` : ""}
@@ -1236,7 +1236,19 @@ function cityPage(data) {
   </section>`;
 }
 
-function infoPage() {
+/** Quando è arrivato l'ultimo dato di ogni fonte, da data/stato.json. */
+function stateBlock(st) {
+  if (!st || !st.fonti) return "";
+  const rows = st.fonti.map((f) => {
+    const h = (Date.now() - Date.parse(f.ultimo)) / 36e5, late = h > f.limite_ore;
+    const ago = h < 1 ? "meno di un'ora fa" : h < 48 ? `${Math.round(h) === 1 ? "un'ora" : `${Math.round(h)} ore`} fa` : `${Math.round(h / 24)} giorni fa`;
+    return `<li class="${late ? "late" : ""}"><b>${esc(f.nome)}</b><span>${f.tipo === "modello" ? "corsa di " : ""}${ago}${late ? ", in ritardo" : ""}</span></li>`;
+  }).join("");
+  return `<h2>Quanto sono freschi i dati</h2>
+    <p>L'ultimo arrivo di ogni fonte. I modelli escono ogni 6 o 12 ore e sono pronti alcune ore dopo la loro corsa. Se una fonte si ferma, Ventaglio usa le altre.</p>
+    <ul class="stato">${rows}</ul>`;
+}
+function infoPage(st) {
   return `<article class="info">
     <h1>Come funziona Ventaglio</h1>
     <p class="lede">${MOTTO} Una previsione del tempo non è mai una certezza: Ventaglio ti dice, giorno per giorno, quanto puoi fidarti.</p>
@@ -1250,6 +1262,7 @@ function infoPage() {
     <p>Ogni volta che i centri meteo pubblicano una nuova corsa, il sito scarica i dati e rifà i conti da solo. Usiamo quattro modelli:
       ECMWF IFS (il centro europeo), ECMWF AIFS (il suo modello a intelligenza artificiale), GFS (NOAA, Stati Uniti) e ICON-EU (servizio meteo tedesco, solo i primi 5 giorni).
       Massime, minime e quantità di pioggia sono una media pesata dei quattro, con la temperatura corretta per l'altitudine della città.</p>
+    ${stateBlock(st)}
     <h2>Gli scenari</h2>
     <p>Oltre ai modelli "singoli", ECMWF e NOAA fanno girare lo stesso modello molte volte partendo da condizioni leggermente diverse: 50 volte il modello europeo, 31 l'americano.
       Ognuna di queste simulazioni è uno scenario possibile. La probabilità di pioggia è semplicemente il numero di scenari in cui piove almeno 1 mm nella giornata, su 81.
@@ -1330,7 +1343,7 @@ function infoPage() {
 }
 
 // ---------- IA contro fisica ----------
-const SHORT = { ecmwf: "ECMWF IFS", aifs: "AIFS", gfs: "GFS", "icon-eu": "ICON-EU" };
+const SHORT = { ecmwf: "ECMWF IFS", aifs: "AIFS", gfs: "GFS", "icon-eu": "ICON-EU", ventaglio: "Ventaglio" };
 const LEADS = { 1: "a 1 giorno", 3: "a 3 giorni", 5: "a 5 giorni" };
 const MIN_DAYS = 7;
 async function loadRanking() {
@@ -1357,9 +1370,14 @@ function readyDate(cl) {
   const start = cl.dal || romeDate();
   return fDayMonth.format(dateObj(addDays(start, 30)));
 }
-function sortedModels(t) {
-  return Object.entries(t || {}).sort((a, b) => a[1].errore - b[1].errore);
+/** Modelli dal più al meno preciso; con `all` anche la previsione di Ventaglio, che li mescola. */
+function sortedModels(t, all) {
+  return Object.entries(t || {}).filter(([sid]) => all || sid !== "ventaglio").sort((a, b) => a[1].errore - b[1].errore);
 }
+const ownError = (t) => {  // quanto sbaglia la previsione che si legge qui
+  const v = t && t.ventaglio;
+  return v ? ` La previsione di Ventaglio, che mescola i modelli, sbaglia in media di ${dec(v.errore)}°${v.errore_max != null ? ` (massime ${dec(v.errore_max)}°, minime ${dec(v.errore_min)}°)` : ""}.` : "";
+};
 /** Riquadro nella pagina della città: chi ci prende di più alla stazione più vicina. */
 function zoneRank(data) {
   const z = data.classifica;
@@ -1369,7 +1387,7 @@ function zoneRank(data) {
   const [bid, b] = rows[0];
   const others = rows.slice(1).map(([sid, m]) => `${SHORT[sid] || sid} ${dec(m.errore)}°`).join(", ");
   return `<h3>Chi ci prende di più qui</h3><p>Negli ultimi ${z.giorni} giorni, confrontando le previsioni con ${z.centraline > 1 ? `${z.centraline} centraline` : "una centralina"} di questa zona,
-    il più preciso con un giorno di anticipo è <b>${SHORT[bid] || bid}</b>: sbaglia massime e minime in media di ${dec(b.errore)}°${others ? ` (${others})` : ""}.
+    il più preciso con un giorno di anticipo è <b>${SHORT[bid] || bid}</b>: sbaglia massime e minime in media di ${dec(b.errore)}°${others ? ` (${others})` : ""}.${ownError(t)}
     <a href="#ia-contro-fisica">IA contro fisica</a></p>`;
 }
 function rankBox(data) {
@@ -1392,8 +1410,9 @@ function rankBox(data) {
   const aiTxt = bid === "aifs" ? "il modello a intelligenza artificiale batte i modelli fisici"
     : ai ? `AIFS, l'intelligenza artificiale, sbaglia in media di ${dec(ai.errore)}°` : "";
   return `<h3>Chi ci prende di più</h3><p>Negli ultimi ${near ? near.st.giorni : cl.giorni} giorni, ${where}, il più preciso con un giorno di anticipo è
-    <b>${SHORT[bid]}</b>: sbaglia massime e minime in media di ${dec(b.errore)}°${aiTxt ? `; ${aiTxt}` : ""}. ${link}</p>`;
+    <b>${SHORT[bid]}</b>: sbaglia massime e minime in media di ${dec(b.errore)}°${aiTxt ? `; ${aiTxt}` : ""}.${ownError(t)} ${link}</p>`;
 }
+const KIND_IT = { ia: "intelligenza artificiale", fisico: "modello fisico", ventaglio: "la previsione che leggi qui" };
 function rankingPage(focus) {
   const cl = C.rank;
   const lead = String(C.lead || 1);
@@ -1405,25 +1424,28 @@ function rankingPage(focus) {
     : `<p class="muted">Ultimi ${cl.giorni} giorni, dal ${esc(fDayMonth.format(dateObj(cl.dal)))} al ${esc(fDayMonth.format(dateObj(cl.al)))}.</p>`;
   const tabs = Object.entries(LEADS).map(([k, v]) => `<button type="button" data-lead="${k}" aria-pressed="${k === lead}">${v}</button>`).join("");
   const table = (t, big) => {
-    const rows = sortedModels(t);
+    const rows = sortedModels(t, true);
     if (!rows.length) return `<p class="muted">Ancora nessun giorno da confrontare.</p>`;
     const worst = Math.max(...rows.map(([, m]) => m.errore), 0.1);
     return `<ol class="rank${big ? " big" : ""}">${rows.map(([sid, m]) => {
       const bias = Math.abs(m.scarto) >= 0.5 ? ` Tende a prevedere ${m.scarto > 0 ? "più caldo" : "più freddo"} del vero (in media ${dec(Math.abs(m.scarto))}°).` : "";
       const win = m.gare ? ` Il più vicino al vero nel ${Math.round((100 * m.vinti) / m.gare)}% dei casi.` : "";
-      return `<li class="${m.tipo}"><span class="r-name">${SHORT[sid] || sid}<small>${m.tipo === "ia" ? "intelligenza artificiale" : "modello fisico"}</small></span>
+      return `<li class="${m.tipo === "ventaglio" ? "mix" : m.tipo}"><span class="r-name">${SHORT[sid] || sid}<small>${KIND_IT[m.tipo] || KIND_IT.fisico}</small></span>
         <span class="r-bar"><i style="width:${Math.max(4, (100 * m.errore) / worst)}%"></i></span>
-        <span class="r-val">${dec(m.errore)}°</span>${big ? `<span class="r-note">${win}${bias}</span>` : ""}</li>`;
+        <span class="r-val">${dec(m.errore)}°</span>${big ? `<span class="r-note">${m.errore_max != null ? `Massime ${dec(m.errore_max)}°, minime ${dec(m.errore_min)}°.` : ""}${win}${bias}</span>` : ""}</li>`;
     }).join("")}</ol>`;
   };
+  const cmp = Object.values(cl.italia?.[lead] || {})[0]?.giorni;
+  const sameDays = cmp && cmp < (cl.giorni || 0) ? ` Il confronto usa i ${cmp} giorni in cui c'erano tutti questi modelli.` : "";
   const stations = Object.entries(cl.stazioni || {}).sort((a, b) => stationName(a[1].nome).localeCompare(stationName(b[1].nome), "it"));
   const stRows = stations.map(([icao, st]) => {
     const rows = sortedModels(st.anticipo?.[lead]);
     if (!rows.length) return "";
     const [bid, b] = rows[0];
-    const ai = st.anticipo[lead].aifs;
+    const { aifs: ai, ventaglio: mix } = st.anticipo[lead];
     return `<tr id="st-${icao}"${icao === focus ? ' class="focus"' : ""}><th scope="row">${esc(stationName(st.nome))}</th><td class="n">${st.giorni}</td>
-      <td>${SHORT[bid]}${bid === "aifs" ? ' <span class="tag-ia">IA</span>' : ""}</td><td class="n">${dec(b.errore)}°</td><td class="n">${ai ? dec(ai.errore) + "°" : "–"}</td></tr>`;
+      <td>${SHORT[bid]}${bid === "aifs" ? ' <span class="tag-ia">IA</span>' : ""}</td><td class="n">${dec(b.errore)}°</td><td class="n">${ai ? dec(ai.errore) + "°" : "–"}</td>
+      <td class="n">${mix ? dec(mix.errore) + "°" : "–"}</td></tr>`;
   }).join("");
   return `<article class="info rankpage">
     <h1>IA contro fisica</h1>
@@ -1432,16 +1454,18 @@ function rankingPage(focus) {
     ${status}
     <div class="lead-tabs" role="group" aria-label="Anticipo della previsione">${tabs}</div>
     <h2>Tutta Italia</h2>
-    <p class="muted">Errore medio di massime e minime: più corta è la barra, più il modello ci prende.</p>
+    <p class="muted">Errore medio di massime e minime: più corta è la barra, più il modello ci prende.${sameDays}</p>
     ${table(cl.italia?.[lead], true)}
     <h2>Aeroporto per aeroporto</h2>
     <table class="models-t st-t"><thead><tr><th scope="col">Stazione</th><th scope="col" class="n">Giorni</th><th scope="col">Il più preciso</th>
-      <th scope="col" class="n">Errore</th><th scope="col" class="n">AIFS</th></tr></thead><tbody>${stRows}</tbody></table>
+      <th scope="col" class="n">Errore</th><th scope="col" class="n">AIFS</th><th scope="col" class="n">Ventaglio</th></tr></thead><tbody>${stRows}</tbody></table>
     <h2>Come si calcola</h2>
     <p>Le osservazioni sono i bollettini METAR degli aeroporti (NOAA Aviation Weather Center): massima e minima del giorno, in ore UTC, con almeno 18 misure.
       Le previsioni sono quelle delle corse delle 00 UTC, lette nel punto esatto di ogni aeroporto e corrette per la sua quota, con 1, 3 o 5 giorni di anticipo
       (ICON-EU arriva a 5 giorni solo in parte). L'errore è la media delle differenze, in valore assoluto, tra previsto e misurato.
-      Si contano solo gli ultimi ${cl.finestra} giorni, quindi la classifica cambia con le stagioni.</p>
+      Si contano solo gli ultimi ${cl.finestra} giorni, quindi la classifica cambia con le stagioni. I modelli si confrontano negli stessi giorni:
+      se uno è mancato troppo a lungo resta fuori finché non recupera.</p>
+    <p>Ventaglio è la media dei modelli che usiamo per la previsione dei comuni, calcolata con le stesse corse delle 00 UTC.</p>
   </article>`;
 }
 
@@ -1586,8 +1610,8 @@ function wireCity(root) {
 window.addEventListener("resize", () => { if (C.root && C.data && !C.root.hidden) drawBands(C.root, C.data); });
 
 window.Citta = {
-  /** Per il radar: la scheda di una centralina e il suo simbolo. */
-  stationDetail, stationPath: STATION_PATH,
+  /** Per il radar: la scheda di una centralina. */
+  stationDetail,
   /** go(id): cambia città aggiornando l'indirizzo (la fornisce la pagina principale). */
   init(root, go) { C.root = root; C.go = go; },
   async home() {
@@ -1643,8 +1667,9 @@ window.Citta = {
     C.root.innerHTML = skiPage();
     document.title = "Neve e piste – Ventaglio";
   },
-  info() {
-    C.root.innerHTML = infoPage();
+  async info() {
+    const st = await getJSON(`data/stato.json?t=${Math.floor(Date.now() / 3e5)}`).catch(() => null);
+    C.root.innerHTML = infoPage(st);
     document.title = "Come funziona – Ventaglio";
   },
   async ranking(focus) {

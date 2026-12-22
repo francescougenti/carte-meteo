@@ -13,6 +13,12 @@ I giorni sono quelli del calendario italiano; le quantità giornaliere coprono l
 Modelli, scadenze e carte disponibili. L'immagine di una carta è
 `<maps_base>maps/<modello>/<area>/<carta>/<scadenza a 3 cifre>.<ext>`: `maps_base` è l'indirizzo delle carte pubblicate
 con quel manifest (cambia a ogni aggiornamento delle carte); se manca, le carte sono nel sito stesso.
+`regions[].px` sono larghezza e altezza delle immagini di quell'area.
+
+## `data/stato.json`
+
+Quanto sono freschi i dati: `fonti` con `id`, `nome`, `tipo` (`modello` o `fonte`), `ultimo` (ora della corsa o del dato più recente) e
+`limite_ore`, oltre le quali la fonte si considera ferma (`meteo/stato.py`, `meteo/sentinella.py`).
 
 ## Capoluoghi, zone e comuni
 
@@ -154,7 +160,7 @@ Si conservano 60 giorni.
 
 - `giorni`, `dal`, `al`: giorni verificati.
 - `italia` e `stazioni.<ICAO>.anticipo`: `{"1"|"3"|"5": {modello: {...}}}`, con anticipo in giorni. Per ogni modello:
-  `tipo` (`ia` o `fisico`), `n` (casi), `errore` (errore medio assoluto di massime e minime, °C), `errore_max`, `errore_min`,
+  `tipo` (`ia`, `fisico` o `ventaglio`, la media pesata dei modelli), `n` (casi) e `giorni` del confronto (gli stessi per tutti i modelli; chi c'è in meno del 35% dei casi resta fuori), `errore` (errore medio assoluto di massime e minime, °C), `errore_max`, `errore_min`,
   `scarto` (errore medio con segno: positivo = previsto più caldo del vero), `vinti` e `gare` (casi in cui è stato il più vicino al vero, su quelli con almeno 3 modelli).
 - `stazioni.<ICAO>`: anche `nome`, `lat`, `lon`, `giorni`.
 

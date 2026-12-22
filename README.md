@@ -73,8 +73,11 @@ Tutto gira gratis su GitHub, senza server.
 
 1. Ogni mezz'ora GitHub Actions controlla se NOAA o ECMWF hanno pubblicato una corsa completa più nuova di quella sul sito. Il controllo dura pochi secondi.
 2. Se c'è una corsa nuova, lo script scarica solo i campi che servono dai file GRIB2 ufficiali, usando gli indici per prendere i singoli pezzi:
-   - GFS: bucket NOAA su AWS (`noaa-gfs-bdp-pds`), con NOMADS come riserva
-   - ECMWF: `data.ecmwf.int`, con il mirror AWS come riserva
+   - GFS e GEFS: AWS, con Google Cloud e NOMADS come riserva
+   - ECMWF, AIFS ed ENS: Google Cloud (misurato circa 25 volte più veloce), con `data.ecmwf.int` e AWS come riserva
+   - ICON-EU: `opendata.dwd.de`
+
+   Le copie hanno gli stessi identici file (`COPIE` in `meteo/sources.py`): se una non risponde o è troppo lenta, ogni pezzo si prende subito da un'altra. Una corsa scaricata con dei buchi non sostituisce quella intera di prima: si riprova al giro dopo.
 3. Disegna le carte (circa 2.500 per GFS e 3.000 per ECMWF), legge i valori dei modelli su tutte le città, ricalcola la previsione "La tua città" e pubblica il sito su GitHub Pages. Su GitHub ci vogliono circa 10–15 minuti per modello.
 
 Le corse ECMWF delle 06 e 18 UTC arrivano solo a +144 h. In quel caso le scadenze da +150 a +240 h restano quelle della corsa precedente (00 o 12 UTC), segnate nella linea del tempo con una sottolineatura a puntini.
@@ -97,6 +100,19 @@ Con due segreti (**Settings → Secrets and variables → Actions**) le immagini
 Se ne occupa `meteo/pubblica.py`: crea il progetto `ventaglio-carte` al primo giro, carica solo le carte cambiate, controlla che rispondano e scrive il loro indirizzo nel manifest (`maps_base`). Se il caricamento non riesce, restano online le carte di prima. Senza i segreti le carte restano dentro il sito.
 
 Se un aggiornamento non riesce, GitHub te lo segnala per email e alla corsa successiva riprova da solo.
+
+### Se un dato si ferma
+
+`meteo/stato.py` scrive in `data/stato.json` quando è arrivato l'ultimo dato di ogni fonte (modelli, centraline, radar, allerte, mare, neve, piste, aeroporti): si vede nella pagina "Come funziona". A ogni controllo `meteo/sentinella.py` lo legge e, se una fonte è ferma da più di 24 ore (36 per chi pubblica una volta al giorno), apre una segnalazione nella scheda **Issues** del repository, che arriva per email. Ce n'è al massimo una: si aggiorna se si ferma altro e si chiude da sola quando tutto riparte.
+
+### Prove automatiche
+
+Una modifica al codice si pubblica solo se passa le prove in `tests/prove` (job `prove` del workflow): cambio di server, corse a metà, avvisi, classifica, carte su Cloudflare e il sito vero in un browser (ricerca, comuni, località, radar, carte, uso offline, salti di pagina, pulsanti senza nome). In locale:
+
+```bash
+pip install playwright && playwright install chromium
+python -m unittest discover -s tests/prove -t .
+```
 
 ## Personalizzare
 

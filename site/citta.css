@@ -317,6 +317,8 @@
 .r-bar i{display:block;height:100%;background:var(--muted);border-radius:6px}
 .rank li.ia .r-bar i{background:var(--alta)}
 .rank li.ia .r-name{color:var(--alta)}
+.rank li.mix{border-color:var(--ink);border-width:1.5px}
+.rank li.mix .r-bar i{background:var(--bassa)}
 .r-val{font-weight:700;font-size:18px;text-align:right;font-variation-settings:"wdth" 80}
 .r-note{grid-column:1/-1;font-size:13.5px;color:var(--muted)}
 .r-note:empty{display:none}
@@ -460,17 +462,6 @@
 .r-st{margin:12px 0 0}
 .r-st label{font-weight:600;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .r-st input{width:18px;height:18px;accent-color:var(--alta)}
-.st-mk{--s:24px;width:var(--s)!important;height:var(--s)!important;margin:calc(var(--s) / -2) 0 0 calc(var(--s) / -2)!important;border-radius:50%;background:var(--panel);border:1.5px solid var(--ink);box-shadow:0 1px 3px var(--shadow);display:grid;place-items:center;cursor:pointer}
-.st-mk svg{width:76%;height:76%;fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.st-mk .f{fill:var(--ink);stroke:none}
-.st-mk:hover{border-color:var(--alta)}
-.st-mk:hover svg{stroke:var(--alta)}
-.st-mk:hover .f{fill:var(--alta)}
-.st-z-lo .st-mk{--s:9px;border-width:1.5px}
-.st-z-lo .st-mk svg{display:none}
-.st-z-7 .st-mk{--s:16px}
-.st-z-7 .st-mk svg{width:84%;height:84%;stroke-width:2.6}
-.st-z-8 .st-mk{--s:21px}
 .st-pop .leaflet-popup-content-wrapper,.st-pop .leaflet-popup-tip{background:var(--panel);color:var(--ink)}
 .st-pop .leaflet-popup-content{margin:12px 14px 12px 14px;width:auto!important;min-width:240px;max-width:290px;font:inherit}
 .st-pop h3{margin:0 18px 2px 0;font-size:16px;line-height:1.25}
@@ -482,3 +473,11 @@
 .st-pop .facts dd{font-size:14px}
 .st-pop .sd-src{margin-top:8px;font-size:11.5px}
 .st-pop a.leaflet-popup-close-button{color:var(--muted)}
+
+/* ---------- quanto sono freschi i dati ---------- */
+.stato{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.stato li{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:9px 12px;font-size:14px;line-height:1.35}
+.stato b{display:block}
+.stato span{color:var(--muted)}
+.stato .late{border-color:var(--bassa)}
+.stato .late span{color:var(--bassa);font-weight:600}

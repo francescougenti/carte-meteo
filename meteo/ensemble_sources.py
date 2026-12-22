@@ -6,7 +6,7 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 
-from .sources import GFS, Run, cycles_back, first_working, http_exists, http_get
+from .sources import COPIE, GFS, Run, cycles_back, dt, fetch, http_exists, now_utc
 
 try:
     import numpy as np
@@ -23,7 +23,7 @@ class GEFSEns:
     credit = "Dati: NOAA/NCEP – GEFS 0.5° (controllo + 30 membri perturbati)"
     max_step = 240
     members = ["gec00"] + [f"gep{i:02d}" for i in range(1, 31)]
-    roots = [os.environ.get("METEO_GEFS_ROOT") or "https://noaa-gefs-pds.s3.amazonaws.com"]
+    roots = [os.environ["METEO_GEFS_ROOT"]] if os.environ.get("METEO_GEFS_ROOT") else COPIE[2]
     FIELDS = {"z500": ("HGT", "500 mb"), "t850": ("TMP", "850 mb"), "mslp": ("PRMSL", "mean sea level"),
               "t2m": ("TMP", "2 m above ground")}
     accum = "bucket"  # la pioggia arriva già in intervalli di 6 ore
@@ -37,8 +37,9 @@ class GEFSEns:
 
     def latest(self):
         for t in cycles_back():
-            if http_exists(self.url(self.roots[0], t, self.members[-1], self.max_step) + ".idx"):
-                return Run(self, t, self.roots[0])
+            for root in self.roots:
+                if http_exists(self.url(root, t, self.members[-1], self.max_step) + ".idx"):
+                    return Run(self, t, root)
         return None
 
     def plan(self, run, fh):
@@ -49,7 +50,7 @@ class GEFSEns:
             mi, mem = item
             url = self.url(run.root, run.time, mem, fh)
             try:
-                recs = GFS.parse_idx(http_get(url + ".idx").decode())
+                recs = GFS.parse_idx(fetch(url + ".idx").decode())
             except Exception:
                 return {}
             out = {}
@@ -89,10 +90,8 @@ class ECMWFEns:
     credit = "Dati: ECMWF Open Data – ENS 0.25°, 50 membri (licenza CC BY 4.0)"
     max_step = 240
     members = list(range(1, 51))
-    roots = [
-        os.environ.get("METEO_ENS_ROOT") or "https://data.ecmwf.int/forecasts",
-        "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com",
-    ]
+    roots = [os.environ["METEO_ENS_ROOT"]] if os.environ.get("METEO_ENS_ROOT") else COPIE[0]
+    patience = dt.timedelta(hours=9, minutes=30)  # vedi ECMWF in sources.py
     FIELDS = {"z500": ("gh", "pl", "500"), "t850": ("t", "pl", "850"), "mslp": ("msl", "sfc", None),
               "tp_total": ("tp", "sfc", None), "t2m": ("2t", "sfc", None)}
     accum = "total"  # pioggia cumulata dall'inizio: le 6 ore si ottengono per differenza
@@ -105,20 +104,17 @@ class ECMWFEns:
         return f"{root}/{d}/{h}z/ifs/0p25/enfo/{d}{h}0000-{step}h-enfo-ef.grib2"
 
     def latest(self):
-        if os.environ.get("METEO_ENS_ROOT"):
-            self.roots = self.roots[:1]
         for t in cycles_back(8):
             if t.hour not in (0, 12):  # solo le corse che arrivano a +240 h
                 continue
-            for root in self.roots:
+            for root in self.roots if now_utc() - t > self.patience else self.roots[:1]:
                 if http_exists(self.url(root, t, self.max_step)[: -len(".grib2")] + ".index"):
                     return Run(self, t, root)
         return None
 
     def plan(self, run, step):
-        roots = [run.root] + [r for r in self.roots if r != run.root]
-        url, text = first_working([self.url(r, run.time, step) for r in roots],
-                                  lambda u: http_get(u[: -len(".grib2")] + ".index"))
+        url = self.url(run.root, run.time, step)
+        text = fetch(url[: -len(".grib2")] + ".index")
         out = {}
         for line in text.decode().splitlines():
             if not line.strip():

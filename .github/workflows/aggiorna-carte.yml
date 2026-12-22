@@ -18,6 +18,7 @@ permissions:
   pages: write
   id-token: write
   actions: write    # per cancellare le copie vecchie della cache
+  issues: write     # per segnalare i dati fermi (arriva un'email)
 
 concurrency:
   group: carte-meteo
@@ -60,6 +61,13 @@ jobs:
           if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.forza }}" = "true" ]; then ARGS="$ARGS --force"; fi
           python3 -m meteo.check $ARGS
 
+      - name: Sentinella, c'è qualche dato fermo?
+        continue-on-error: true   # un problema qui non deve fermare l'aggiornamento
+        env:
+          URL: ${{ steps.pages.outputs.url }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m meteo.sentinella --url "$URL"
+
       - name: Mantieni attivo il controllo automatico
         # GitHub sospende i controlli programmati dopo 60 giorni senza commit
         if: github.event_name == 'schedule'
@@ -72,8 +80,50 @@ jobs:
             git push
           fi
 
-  genera:
+  prove:
+    # una modifica al codice si pubblica solo se passa le prove (tests/prove). Superate una volta non si ripetono:
+    # la prossima corsa dei modelli trova il segno lasciato nella cache per questa stessa versione del codice
     needs: controlla
+    if: needs.controlla.outputs.aggiorna == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Questa versione è già stata provata?
+        id: segno
+        uses: actions/cache/restore@v6
+        with:
+          path: prove-ok
+          key: prove-ok-${{ hashFiles('site/**', 'meteo/**', 'assets/**', 'tests/**', 'requirements.txt') }}
+
+      - uses: actions/setup-python@v7
+        if: steps.segno.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installa le librerie e il browser
+        if: steps.segno.outputs.cache-hit != 'true'
+        run: |
+          pip install -r requirements.txt playwright
+          playwright install --with-deps chromium
+
+      - name: Prove su dati, avvisi, ricerca, comuni, radar, carte e uso offline
+        if: steps.segno.outputs.cache-hit != 'true'
+        run: |
+          python -W ignore -m unittest discover -b -s tests/prove -t . -v
+          echo ok > prove-ok
+
+      - name: Ricorda che questa versione va bene
+        if: steps.segno.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: prove-ok
+          key: ${{ steps.segno.outputs.cache-primary-key }}
+
+  genera:
+    needs: [controlla, prove]
     # finché Pages è spento, i controlli programmati non rigenerano nulla (niente email di errore ogni mezz'ora)
     if: needs.controlla.outputs.aggiorna == 'true' && (needs.controlla.outputs.sito != '' || github.event_name != 'schedule')
     runs-on: ubuntu-latest
