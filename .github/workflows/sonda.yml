@@ -13,7 +13,7 @@ jobs:
       - run: |
           pip install -q "numpy>=2.0" "scipy>=1.13" "pillow>=10.4" "eccodes>=2.38" >/dev/null 2>&1
           echo "=== inizio"
-          python3 -u sonda/dati_stile2.py || true
+          python3 -u sonda/dal_vivo2.py || true
           echo "=== fine"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
