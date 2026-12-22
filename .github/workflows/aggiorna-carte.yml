@@ -59,6 +59,10 @@ jobs:
           # una modifica al codice ripubblica sempre il sito; gli avvii esterni (cron-job.org) e quelli
           # programmati lavorano solo se c'è una corsa nuova, salvo "Rigenera tutte le carte"
           if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.forza }}" = "true" ]; then ARGS="$ARGS --force"; fi
+          # se il giro partito da una modifica è stato annullato da un altro arrivato dopo, la modifica si pubblica qui
+          qui=$(git rev-parse HEAD:site HEAD:meteo HEAD:assets | sha1sum | cut -c1-40)
+          online=$([ -n "$URL" ] && curl -sf --max-time 30 "${URL%/}/data/versione.txt?t=$(date +%s)" || true)
+          if [ -n "$online" ] && [ "$online" != "$qui" ]; then echo "Il sito online ha un codice diverso: lo ripubblico"; ARGS="$ARGS --force"; fi
           python3 -m meteo.check $ARGS
 
       - name: Sentinella, c'è qualche dato fermo?
@@ -159,6 +163,8 @@ jobs:
         id: sito
         run: |
           cp -r site/. public/
+          mkdir -p public/data
+          git rev-parse HEAD:site HEAD:meteo HEAD:assets | sha1sum | cut -c1-40 > public/data/versione.txt
           if [ -f public/data/manifest.json ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; fi
           du -sh public
 
