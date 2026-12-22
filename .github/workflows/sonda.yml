@@ -1,4 +1,4 @@
-name: Prova di ICON-EU (solo sviluppo)
+name: Controllo del sito e dei modelli IA (solo sviluppo)
 on:
   push:
     branches: [sonda]
@@ -7,21 +7,29 @@ permissions:
 jobs:
   prova:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v5
         with:
-          python-version: "3.12"
-          cache: pip
-      - run: pip install -q -r requirements.txt
+          node-version: 22
+      - name: Lighthouse
+        run: |
+          mkdir -p out; S=https://francescougenti.github.io/carte-meteo/
+          i=0; for h in "#citta" "#citta/ostuni" "#citta/pinzolo/madonna-di-campiglio" "#radar" "#neve" "#carte/ecmwf/italia/z500/24"; do
+            i=$((i+1)); npx -y lighthouse@12 "$S$h" --quiet --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=out/lh$i.json || true; done
       - run: |
           echo "=== inizio"
-          PYTHONPATH=. python3 -u sonda/icon.py || true
+          python3 -u sonda/audit.py || true
+          python3 - <<'PY'
+          import json, glob
+          for f in sorted(glob.glob("out/lh*.json")):
+              d = json.load(open(f)); a = d["audits"]
+              print("\nLH", d["requestedUrl"].split("meteo/")[1], {k: round((v["score"] or 0) * 100) for k, v in d["categories"].items()},
+                    {k: a[k].get("displayValue") for k in ("first-contentful-paint", "largest-contentful-paint", "total-blocking-time", "cumulative-layout-shift", "speed-index", "total-byte-weight") if k in a})
+              for k, v in a.items():
+                  if v.get("score") is not None and v["score"] < 0.9 and v.get("scoreDisplayMode") in ("binary", "metricSavings", "numeric") and k not in ("first-contentful-paint", "largest-contentful-paint", "speed-index", "interactive"):
+                      it = (v.get("details") or {}).get("items") or []
+                      print("   -", k, "|", v["title"], "|", v.get("displayValue", ""), "|", json.dumps([{x: (y if not isinstance(y, dict) else y.get("snippet") or y.get("url")) for x, y in i.items() if x in ("url", "node", "wastedBytes", "wastedMs", "label", "description")} for i in it[:3]])[:330])
+          PY
           echo "=== fine"
-      - name: Pubblica su anteprima
-        run: |
-          mkdir -p out && cp -r public/maps/icon-eu out/ 2>/dev/null; cp public/data/campioni/icon* out/ 2>/dev/null
-          cd out && git init -q && git checkout -q -b anteprima && git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Prova ICON"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" anteprima
