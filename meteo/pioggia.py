@@ -5,6 +5,7 @@
     data/pioggia/ecmwf-ens.json   quanti scenari su 100 portano almeno 1 mm in 6 ore (per i giorni incerti)
 
 Ogni file: {"run", "tipo", "soglie", "tempi": [[inizio, fine], ...], "forme": [[una forma per soglia], ...]}
+Con i mm anche "giorni": {data: forme} e "soglie_giorno", il totale dei giorni interi (per le storie da condividere).
 """
 import datetime as dt
 import json
@@ -18,14 +19,15 @@ from . import forme
 ROMA = ZoneInfo("Europe/Rome")
 MM = (0.3, 1, 3, 8)       # mm in 3 ore: debole ... forte
 PROB = (20, 40, 60, 80)   # scenari su 100
+GIORNO = (1, 5, 10, 20)   # mm in un giorno
 iso = lambda t: t.strftime("%Y-%m-%dT%H:%MZ")  # noqa: E731
 
 
-def scrivi(public, nome, run, tipo, soglie, tempi, figure):
+def scrivi(public, nome, run, tipo, soglie, tempi, figure, **altro):
     path = os.path.join(public, "data", "pioggia", f"{nome}.json")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(dict(formato=1, run=run.iso, tipo=tipo, soglie=soglie, tempi=tempi, forme=figure), f, separators=(",", ":"))
+        json.dump(dict(formato=1, run=run.iso, tipo=tipo, soglie=soglie, tempi=tempi, forme=figure, **altro), f, separators=(",", ":"))
     os.replace(path + ".tmp", path)
 
 
@@ -58,7 +60,14 @@ class Cumulate:
             x, y, z = forme.fine(self.lon, self.lat, z, 0.0625, 1.3 if passo < 0.2 else 2.6)
             tempi.append([iso(vale[a]), iso(vale[b])])
             figure.append(forme.zone(x, y, z, MM, forme.ITALIA, 0.02, 0.006))
-        scrivi(public, nome, run, "mm", MM, tempi, figure)
+        giorni = {}
+        for h in ore:  # da mezzanotte a mezzanotte in Italia (o alla scadenza più vicina)
+            t = vale[h].astimezone(ROMA)
+            if t.hour > 2 or h + 24 not in self.v or (fitto and t.hour) or t.date().isoformat() in giorni:
+                continue
+            x, y, z = forme.fine(self.lon, self.lat, np.maximum(self.v[h + 24] - self.v[h], 0), 0.0625, 1.3 if passo < 0.2 else 2.6)
+            giorni[t.date().isoformat()] = forme.zone(x, y, z, GIORNO, forme.ITALIA, 0.02, 0.006)
+        scrivi(public, nome, run, "mm", MM, tempi, figure, giorni=giorni, soglie_giorno=GIORNO)
         log(f"    carte della pioggia {nome}: {len(tempi)} fasce")
 
 
