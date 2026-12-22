@@ -10,7 +10,7 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolE
 import numpy as np
 
 from . import config as C
-from . import grib, luoghi, points
+from . import grib, luoghi, pioggia, points
 from .sources import fetch, log
 
 COARSE = 1.0  # risoluzione delle carte dell'ensemble (gradi): basta per le isoipse
@@ -58,6 +58,7 @@ def generate(model, run, public, work, workers, only_steps=None, check=None):
     prev_tot, prev_ptot = [None] * nm, [None] * nm
     results, t0, lost = {}, time.time(), 0
     sampler = psampler = None
+    scenari = pioggia.Scenari(nm) if model.id == "ecmwf-ens" else None  # probabilità di pioggia sull'Italia
 
     def collect(done):
         for f in done:
@@ -102,6 +103,8 @@ def generate(model, run, public, work, workers, only_steps=None, check=None):
                         series["tp6"][:, mi, si] = np.maximum(cur - prev_tot[mi], 0)
                         pseries["tp6"][:, mi, si] = np.maximum(pcur - prev_ptot[mi], 0)
                     prev_tot[mi], prev_ptot[mi] = cur, pcur
+                    if scenari:
+                        scenari.aggiungi(mi, la, lo, a)
                     continue
                 series[key][:, mi, si] = sampler(a)
                 if key in pseries:
@@ -110,6 +113,8 @@ def generate(model, run, public, work, workers, only_steps=None, check=None):
                     s = max(1, int(round(COARSE / float(lo[1] - lo[0]))))
                     stack[mi] = a[::s, ::s]
                     clats, clons = la[::s], lo[::s]
+            if scenari:
+                scenari.fine_scadenza(h)
             have = [m for m in stack if m is not None]
             log(f"    +{h:3d}h: {len(have)}/{nm} membri" + (f", {bad} campi mancanti" if bad else "")
                 + f"  ({time.time() - t0:.0f} s)")
@@ -136,6 +141,11 @@ def generate(model, run, public, work, workers, only_steps=None, check=None):
     valids = [(run.time + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ") for h in steps]
     points.write_ens(public, model, run.iso, steps, valids, series)
     points.write_samples(public, model.id, run.iso, [p["id"] for p in places], steps, valids, pseries)
+    if scenari:
+        try:
+            scenari.scrivi(public, model.id, run, log=log)
+        except Exception as e:
+            log(f"::warning::Carte della probabilità di pioggia non aggiornate: {e}")
     return results, stage
 
 

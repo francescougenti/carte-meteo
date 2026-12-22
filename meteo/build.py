@@ -348,6 +348,9 @@ def ensure_extras(public):
             ("icon-eu-neve", "icon-eu", 12, lambda m, r: neve.write_standalone(public, m, r, log=log))]
     for name, mid, max_h, job in jobs:
         age = sample_age_h(public, name)
+        carta = os.path.join(public, "data", "pioggia", f"{mid}.json")
+        if name.endswith("-orario") and mid != "gfs" and not os.path.exists(carta):  # le carte della pioggia nascono dagli stessi dati
+            age = None
         if age is not None and age <= max_h:
             continue
         try:

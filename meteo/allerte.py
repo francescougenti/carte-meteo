@@ -5,7 +5,8 @@ github.com/pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica (licenza CC 
 Per ognuna delle zone di allerta dà il livello (verde, giallo, arancione, rosso) per oggi e domani,
 per rischio idraulico, temporali e idrogeologico. Ogni comune viene assegnato alla sua zona dalla posizione.
 
-    data/allerte.json   solo le zone con almeno un'allerta e i comuni che ci cadono
+    data/allerte.json        solo le zone con almeno un'allerta e i comuni che ci cadono
+    data/allerte-zone.json   le forme di quelle zone, per la carta (vedi forme.py)
 """
 import io
 import json
@@ -17,7 +18,7 @@ import zipfile
 from shapely.geometry import Point, shape
 from shapely.strtree import STRtree
 
-from . import citta, luoghi
+from . import citta, forme, luoghi
 from .sources import now_utc
 
 RAW = os.environ.get("METEO_ALLERTE_ROOT") or \
@@ -54,9 +55,10 @@ def levels(props):
 
 def update(public, log=print):
     path = os.path.join(public, "data", "allerte.json")
+    shapes = os.path.join(public, "data", "allerte-zone.json")
     old = citta.read_json(path)
     base = latest_base()
-    if old and old.get("bollettino") == base:
+    if old and old.get("bollettino") == base and (citta.read_json(shapes) or {}).get("bollettino") == base:
         return old
     today = json.loads(get(f"{RAW}/geojson/{base}_today.json"))
     tomorrow = json.loads(get(f"{RAW}/geojson/{base}_tomorrow.json"))
@@ -97,5 +99,8 @@ def update(public, log=print):
                 aggiornato=now_utc().strftime("%Y-%m-%dT%H:%M:%SZ"),
                 zone=[zones[i] for i in used], comuni={cid: remap[i] for cid, i in sorted(comuni.items())})
     citta.write_json(path, data)
+    # le forme nello stesso ordine di data["zone"]
+    citta.write_json(shapes, dict(formato=1, bollettino=base, forme=[
+        forme.tracciato(geoms[i].buffer(0).buffer(0.003).simplify(0.006), forme.ITALIA, amin=0.0008) for i in used]))
     log(f"Allerte: {data['nome']}, {len(used)} zone con allerta, {len(comuni)} comuni")
     return data

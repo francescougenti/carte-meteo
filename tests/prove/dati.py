@@ -6,6 +6,9 @@ import os
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
+
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -17,7 +20,7 @@ UTC = dt.timezone.utc
 def main(out):
     from PIL import Image, ImageDraw
 
-    from meteo import config as C, stato, verifica
+    from meteo import config as C, pioggia, stato, verifica
     now = dt.datetime.now(UTC)
     iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     run = (now - dt.timedelta(hours=6)).replace(minute=0, second=0, microsecond=0)
@@ -83,6 +86,26 @@ def main(out):
     put("allerte.json", dict(formato=1, bollettino="prova", nome="Bollettino di prova", emesso=iso(now), oggi=day.isoformat(),
                              domani=(day + dt.timedelta(days=1)).isoformat(), link="https://example.org", rischi=["idraulico", "temporali", "idrogeologico"],
                              fonte="prova", aggiornato=iso(now), zone=[dict(nome="Zona di prova", oggi=[0, 2, 0], domani=[0, 0, 0])], comuni={"brindisi": 0}))
+    put("allerte-zone.json", dict(formato=1, bollettino="prova", forme=["M3000 1600l300 0 0 300 -300 0z"]))
+    # carte della pioggia: una perturbazione che attraversa l'Italia, disegnata come quelle vere
+    corsa = SimpleNamespace(iso=iso(run), time=run)
+    la, lo = np.arange(49, 34, -0.25), np.arange(3, 23, 0.25)
+    X, Y = np.meshgrid(lo, la)
+    piove = lambda h: 6 * np.exp(-(((X - 4 - h / 4) / 2.5) ** 2)) * np.exp(-(((Y - 42) / 4) ** 2))  # noqa: E731  mm in 3 ore
+    for nome, passo, fine in (("icon-eu", 1, 78), ("ecmwf", 3, 144)):
+        c, tot = pioggia.Cumulate(), np.zeros_like(X)
+        for h in range(passo, fine + 1, passo):
+            tot = tot + piove(h % 80) * passo / 3
+            c.aggiungi(h, la, lo, tot)
+        c.scrivi(out, nome, corsa, log=lambda *a: None)
+    s = pioggia.Scenari(10)
+    tot = [np.zeros_like(X) for _ in range(10)]
+    for h in range(6, 241, 6):
+        for m in range(10):
+            tot[m] = tot[m] + 2 * piove((h + 3 * m) % 80)
+            s.aggiungi(m, la, lo, tot[m])
+        s.fine_scadenza(h)
+    s.scrivi(out, "ecmwf-ens", corsa, log=lambda *a: None)
     cases = [(f"2026-01-{k + 1:02d}", {"ecmwf": (1.0, 1.4), "gfs": (1.5, 2.5), "aifs": (-1.2, 2.2), "icon-eu": (0.8, 1.1)}) for k in range(20)]
     lead = {k: verifica.table(cases) for k in ("1", "3", "5")}
     put("verifica/classifica.json", dict(formato=1, aggiornato=iso(now), finestra=30, giorni=20, dal="2026-01-01", al="2026-01-20", italia=lead,

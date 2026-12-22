@@ -233,6 +233,20 @@ Allerte del bollettino di criticità idrogeologica e idraulica nazionale del Dip
 - `comuni`: `{id del comune: indice in zone}`, solo i comuni in zone con allerta. Il comune è assegnato alla zona che contiene il suo punto (o alla più vicina entro 5 km).
 - `link`, `fonte`, `aggiornato`.
 
+## `data/allerte-zone.json`
+I contorni delle zone d'allerta per la carta della pagina Allerta: `{"bollettino", "forme": [tracciato, ...]}`, nello stesso ordine di `zone` in `data/allerte.json`.
+I tracciati sono nel riquadro dell'Italia descritto qui sotto.
+
+## `data/pioggia/<modello>.json`
+Le carte della pioggia dei singoli giorni (`meteo/pioggia.py`, forme leggere in `meteo/forme.py`).
+
+- `icon-eu.json` e `ecmwf.json`: millimetri in 3 ore; `soglie` 0,3 1 3 8. Hanno anche `giorni` (`{data: forme}`, il totale del giorno) con `soglie_giorno`.
+- `ecmwf-ens.json`: quanti scenari su 100 portano almeno 1 mm in 6 ore; `soglie` 20 40 60 80.
+- `tempi`: inizio e fine di ogni fascia; `forme`: per ogni fascia un tracciato SVG per soglia (`""` niente, `"*"` tutto il riquadro).
+
+Riquadro: proiezione di Mercatore, angolo in alto a sinistra 4,4° E 47,75° N, 24 punti per grado di longitudine, 390 × 350 punti; i tracciati sono in decimi di punto.
+Lo stesso riquadro vale per `site/geo/italia.json` (coste e regioni, creato da `tools/prepara_forme_geo.py`).
+
 ## `data/campioni/<modello>.npz`
 
 File interni (NumPy) con i valori di ogni modello sui luoghi: `ids`, `h`, `valid`, `run`, `orog` (quota del terreno nel modello)

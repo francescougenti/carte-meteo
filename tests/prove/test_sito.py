@@ -27,7 +27,8 @@ NAMELESS = """() => [...document.querySelectorAll('a[href],button,select,input')
   .filter((e) => { const t = [...e.childNodes].map((n) => n.nodeType === 3 ? n.textContent : (n.offsetParent || n.getClientRects?.().length) ? n.textContent : '').join('').trim();
     return !(t || e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || e.title || e.labels?.length || e.placeholder); })
   .map((e) => e.outerHTML.slice(0, 120))"""
-PAGES = ["#citta", "#citta/ostuni", "#citta/venezia", "#citta/pinzolo/madonna-di-campiglio", "#radar", "#radar/ostuni", "#neve", "#come-funziona",
+PAGES = ["#citta", "#luoghi", "#citta/ostuni", "#citta/venezia", "#citta/brindisi", "#citta/pinzolo/madonna-di-campiglio", "#giorni/ostuni", "#dati/ostuni",
+         "#allerta/brindisi", "#neve/pinzolo/madonna-di-campiglio", "#condividi/ostuni", "#radar", "#radar/ostuni", "#centraline/ostuni", "#neve", "#come-funziona",
          "#ia-contro-fisica", "#carte/gfs/italia/t2m/24", "#confronto/gfs/ecmwf/italia/t2m/24", "#ensemble/gefs/europa/spaghetti/24", "#localita/ostuni/gefs"]
 
 
@@ -96,7 +97,7 @@ class Sito(unittest.TestCase):
                 self.assertIn(first, rows.first.inner_text())
                 rows.first.click()
                 p.wait_for_function("(h) => location.hash === h", arg=address)
-                p.wait_for_function("(n) => document.querySelector('#cityview h1')?.textContent.includes(n)", arg=first)
+                p.wait_for_function("(n) => document.querySelector('#vista h1')?.textContent.includes(n)", arg=first)
 
     def test_ricerca_senza_risultati(self):
         p = self.page("#citta")
@@ -105,46 +106,101 @@ class Sito(unittest.TestCase):
     # ---------- comune e località ----------
     def test_comune_di_mare(self):
         p = self.page("#citta/ostuni")
-        t = p.inner_text("#cityview")
-        for word in ("Oggi", "Domani", "Mare", "Centraline vicine"):
+        t = p.inner_text("#vista")
+        for word in ("Ostuni", "Massima", "Tutti i dati"):
             self.assertIn(word, t)
-        self.assertNotIn("Neve in cima", t)
+        self.assertNotIn("Neve e piste", t)
+        p.locator("#vista a", has_text="Tutti i dati").click()
+        p.wait_for_function("location.hash === '#dati/ostuni'")
+        p.wait_for_function("document.querySelector('#vista').innerText.includes('Centraline vicine')")
+        t = p.inner_text("#vista")
+        for word in ("Mare", "Vento", "Alba"):
+            self.assertIn(word, t)
         p.locator("button.stc", has_text="Ostuni Prova").click()
         p.wait_for_selector("dialog[open]")
         self.assertIn("12,3°", p.inner_text("dialog[open]"))
 
     def test_localita_di_montagna(self):
-        t = self.page("#citta/pinzolo/madonna-di-campiglio").inner_text("#cityview")
-        for word in ("Madonna di Campiglio", "Neve al suolo", "Neve in cima", "107 cm", "17 su 21"):
+        p = self.page("#citta/pinzolo/madonna-di-campiglio")
+        p.locator("#vista a", has_text="Neve e piste").click()
+        p.wait_for_function("location.hash.startsWith('#neve/')")
+        p.wait_for_function("document.querySelector('#vista').innerText.includes('In cima')")
+        t = p.inner_text("#vista")
+        for word in ("Madonna di", "107 cm", "A valle", "52 cm", "17 su 21", "34 su 41", "Pericolo valanghe"):
             self.assertIn(word, t)
+
+    def test_giorni_e_carta_della_pioggia(self):
+        """Dai giorni si apre il dettaglio; la carta "dove piove" c'è solo nei giorni di pioggia."""
+        p = self.page("#giorni/ostuni")
+        self.assertEqual(p.locator('#vista a[href^="#giorno/"]').count(), 9)  # più oggi, che porta a Oggi
+        giorni = p.evaluate("Citta.previsione('ostuni').then((r) => (r.data || r).giorni.map((d) => [d.data, d.pioggia ? d.pioggia.p : 0]))")
+        asciutto, bagnato = [next((d for d, q in giorni[:6] if cond(q)), None) for cond in (lambda q: q < 10, lambda q: q >= 60)]
+        for iso, attesa in ((bagnato, 1), (asciutto, 0)):
+            if iso:
+                q = self.page(f"#giorno/{iso}/ostuni")
+                q.wait_for_timeout(900)
+                self.assertEqual(q.locator(".cp-zoom").count(), attesa, iso)
+                self.assertEqual(self.errors, [])
+
+    def test_allerta(self):
+        """La fascia in cima a Oggi c'è solo dove c'è l'allerta e porta alla carta delle zone."""
+        p = self.page("#citta/brindisi")
+        fascia = p.locator('#vista a[href="#allerta/brindisi"]')
+        self.assertIn("Allerta arancione", fascia.inner_text())
+        fascia.click()
+        p.wait_for_function("document.querySelector('#vista').innerText.includes('Cosa fare')")
+        self.assertIn("Zona di prova", p.inner_text("#vista"))
+        self.assertEqual(self.page("#citta/milano").locator('#vista a[href^="#allerta"]').count(), 0)
+
+    def test_condividi(self):
+        p = self.page("#condividi/ostuni")
+        p.wait_for_function("() => { const c = document.querySelector('#vista canvas'); return c && c.width === 1080 && c.height === 1920; }")
+        with p.expect_download() as d:
+            p.locator("#vista button", has_text="Salva").first.click()
+        self.assertRegex(d.value.suggested_filename, r"\.(png|jpg)$")
+        p.locator("#vista button", has_text="Post").click()
+        p.wait_for_function("document.querySelector('#vista canvas').height === 1440")
+        self.assertEqual(self.errors, [])
+
+    def test_i_tuoi_luoghi(self):
+        p = self.page("#luoghi")
+        rows = self.search(p, "venezia")
+        rows.first.click()
+        p.wait_for_function("location.hash === '#citta/venezia' && document.querySelector('#vista h1')?.textContent.includes('Venezia')")
+        p.goto(self.url + "#luoghi")
+        p.wait_for_function("document.querySelector('#vista').innerText.includes('Venezia')")
+        p.locator("#vista .stella").first.click()
+        self.assertIn("Venezia", p.evaluate("localStorage.getItem('ventaglio.preferiti')"))
 
     def test_link_di_un_paese_e_leggero(self):
         """Aprire un comune o una frazione non deve scaricare gli elenchi interi, che servono solo alla ricerca."""
         for h, name in (("#citta/pinzolo/madonna-di-campiglio", "Madonna di Campiglio"), ("#citta/ponte-di-legno", "Ponte di Legno")):
             p = self.page(h)
-            self.assertIn(name, p.inner_text("#cityview h1"))
+            self.assertIn(name, p.inner_text("#vista h1"))
             got = p.evaluate("performance.getEntriesByType('resource').map((e) => e.name)")
             self.assertFalse([u for u in got if "comuni.json" in u or "localita.json" in u])
 
     def test_windy_non_si_apre(self):
         """Richiesta di Francesco: dal sito non si finisce mai su windy.com."""
-        for h in ("#citta/ostuni", "#come-funziona", "#radar"):
+        for h in ("#citta/ostuni", "#dati/ostuni", "#come-funziona", "#radar"):
             self.assertEqual(self.page(h).locator('a[href*="windy.com"]').count(), 0)
 
     # ---------- radar ----------
     def test_radar_e_centraline(self):
         p = self.page("#radar/ostuni", DESK)
+        p.wait_for_selector("#rPlay")
+        p.locator("#vista a, #vista button", has_text="Centraline").first.click()
+        p.wait_for_function("location.hash === '#centraline/ostuni'")
         p.wait_for_selector(".leaflet-stations-pane canvas")
         self.assertLess(p.evaluate("document.querySelectorAll('*').length"), 700)  # le centraline stanno su una tela sola
-        p.click("#rPlay")
         box = p.locator("#rMap").bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-        for dx in range(0, 40, 4):  # la centralina di prova è appena a destra del centro
+        for dx in range(0, 60, 4):  # la centralina di prova è appena a destra del centro
             p.mouse.click(x + dx, y)
-            if p.locator(".st-pop").count():
+            if "Ostuni Prova" in p.inner_text("#rDati"):
                 break
-        self.assertIn("Ostuni Prova", p.inner_text(".st-pop"))
-        self.assertIn("12,3°", p.inner_text(".st-pop"))
+        self.assertIn("Ostuni Prova", p.inner_text("#rDati"))
+        self.assertIn("12,3°", p.inner_text("#rDati"))
 
     # ---------- appassionati ----------
     def test_carte(self):
@@ -182,12 +238,13 @@ class Sito(unittest.TestCase):
         p.evaluate("navigator.serviceWorker.ready")
         p.wait_for_function("navigator.serviceWorker.controller")
         p.reload()  # con il service worker attivo i dati restano in memoria
-        p.wait_for_selector("#cityview h1")
+        p.wait_for_selector("#vista h1")
         p.wait_for_timeout(800)
         p.context.set_offline(True)
         p.reload()
-        p.wait_for_function("document.querySelector('#cityview h1')?.textContent.includes('Ostuni')")
-        self.assertIn("Domani", p.inner_text("#cityview"))
+        p.wait_for_function("document.querySelector('#vista h1')?.textContent.includes('Ostuni')")
+        self.assertIn("Massima", p.inner_text("#vista"))
+        self.assertIn("offline", p.inner_text("#vista"))
         self.assertTrue(p.evaluate("document.fonts.check('16px Archivo')"))
 
     # ---------- tutte le pagine ----------
