@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 U="https://francescougenti.github.io/carte-meteo/"
 g=lambda u:urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"Ventaglio"}),timeout=60).read()
 h=g(U).decode(); print("versione",h.count("?v=22"),h.count("?v=20"),h.count("?v=19"))
-for f in ("data/pioggia/icon-eu.json","data/pioggia/ecmwf.json","data/pioggia/ecmwf-ens.json","data/allerte-zone.json"):
+for f in ("data/pioggia/icon-eu.json","data/pioggia/ecmwf.json","data/pioggia/ecmwf-ens.json","data/allerte-zone.json","data/versione.txt"):
     try: print(f,len(g(U+f+"?t=%d"%time.time()))//1024,"KB")
     except Exception as e: print(f,e)
 m=json.loads(g(U+"data/manifest.json?t=%d"%time.time())); print({k:(e["run"][5:13],e.get("schema"),len(e["steps"])) for k,e in {**m["models"],**m["ensembles"]}.items()})
