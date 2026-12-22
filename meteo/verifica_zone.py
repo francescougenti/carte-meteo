@@ -21,7 +21,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from . import citta, luoghi, stazioni
-from .verifica import KIND, SCORE_LEADS
+from .verifica import KIND, SCORE_LEADS, table
 
 UTC = dt.timezone.utc
 DAILY = os.environ.get("METEO_MNW_DAILY_URL") or "https://api.meteonetwork.it/v3/data-daily?country=IT&observation_date={day}"
@@ -232,25 +232,8 @@ def scores(store, obs, now):
                 err.setdefault((pid, day, lead), {})[sid] = (hi[a, b] - o[1], lo[a, b] - o[0])
 
     def summary(items):
-        out = {}
-        for lead in SCORE_LEADS:
-            per = {}
-            for (_, _, ld), m in items:
-                if ld != lead:
-                    continue
-                best = min(m, key=lambda s: abs(m[s][0]) + abs(m[s][1])) if len(m) >= 3 else None
-                for sid, (emax, emin) in m.items():
-                    p = per.setdefault(sid, dict(e=[], s=[], vinti=0, gare=0))
-                    p["e"] += [abs(emax), abs(emin)]
-                    p["s"] += [emax, emin]
-                    if best is not None:
-                        p["gare"] += 1
-                        p["vinti"] += sid == best
-            if per:
-                out[str(lead)] = {sid: dict(tipo=KIND[sid], n=len(p["e"]) // 2, errore=citta.rnd(np.mean(p["e"]), 2),
-                                            scarto=citta.rnd(np.mean(p["s"]), 2), vinti=p["vinti"], gare=p["gare"])
-                                  for sid, p in per.items()}
-        return out
+        out = {str(lead): table([(d, m) for (_, d, ld), m in items if ld == lead]) for lead in SCORE_LEADS}
+        return {k: v for k, v in out.items() if v}
 
     by_place = {}
     for key, m in err.items():

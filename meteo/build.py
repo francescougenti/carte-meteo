@@ -18,7 +18,7 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 import numpy as np
 
 from . import config as C
-from . import allerte, citta, ensemble, grib, luoghi, mare, neve, orario, points, sci, stazioni, verifica, verifica_zone
+from . import allerte, citta, ensemble, grib, luoghi, mare, neve, orario, points, sci, stato, stazioni, verifica, verifica_zone
 from .sources import MODELS, UTC, download, log
 
 
@@ -47,7 +47,7 @@ def load_manifest(public):
 
 def save_manifest(public, m):
     m["generated"] = iso(dt.datetime.now(UTC))
-    m["regions"] = [dict(id=r["id"], label=r["label"]) for r in C.REGIONS]
+    m["regions"] = [dict(id=r["id"], label=r["label"], px=[round(x * C.DPI) for x in r["figsize"]]) for r in C.REGIONS]
     m["groups"] = C.GROUPS
     m["charts"] = [dict(id=c["id"], label=c["label"], group=c["group"], title=c["title"], regions=c.get("regions"))
                    for c in C.CHARTS]
@@ -95,7 +95,40 @@ def prepare_step(model, run, h, prev_cum):
     return lats, lons, arrays, cum
 
 
-def generate(model, run, public, work, workers, regions, charts, only_steps=None):
+class Incompleta(RuntimeError):
+    """La corsa scaricata ha dei buchi: meglio tenere quella intera di prima e riprovare al prossimo giro."""
+
+
+RIPROVE = (15, 45)       # secondi di attesa prima di riprovare una scadenza non scaricata
+MAX_DI_FILA = 3          # scadenze di fila non scaricate: il server è giù, inutile insistere per ore
+TIENI_ORE = 24           # oltre queste ore una corsa con qualche buco è meglio di quella vecchia
+
+
+def with_retries(what, job):
+    """Esegue job(); se non riesce aspetta e riprova. Le scadenze vanno in ordine: la pioggia si calcola per differenza."""
+    for k, pause in enumerate((*RIPROVE, None)):
+        try:
+            return job()
+        except Exception as e:
+            if pause is None:
+                raise
+            log(f"    ! {what}: {e}; riprovo tra {pause} s")
+            time.sleep(pause)
+
+
+def check_complete(model, run, steps, got, old, only_steps=None):
+    """Alza Incompleta se mancano scadenze (al massimo una, e solo oltre i 5 giorni) e c'è una corsa di prima ancora buona."""
+    missing = [h for h in steps if h not in got]
+    if only_steps or not missing or (len(missing) == 1 and missing[0] > 120):
+        return
+    text = f"mancano {len(missing)} scadenze su {len(steps)} (" + ", ".join(f"+{h}h" for h in missing[:8]) + ("…)" if len(missing) > 8 else ")")
+    age = (run.time - parse_iso(old["run"])).total_seconds() / 3600 if old and old.get("run") else None
+    if age is not None and 0 <= age and (dt.datetime.now(UTC) - parse_iso(old["run"])).total_seconds() / 3600 < TIENI_ORE:
+        raise Incompleta(text)
+    log(f"::warning::{model.label}: {text}, ma non c'è una corsa recente da tenere: la pubblico così")
+
+
+def generate(model, run, public, work, workers, regions, charts, only_steps=None, old=None):
     from . import render
 
     steps = model.steps(run)
@@ -113,6 +146,7 @@ def generate(model, run, public, work, workers, regions, charts, only_steps=None
     places = luoghi.sample_points()
     prows, psampler, orog = [], None, None
     peaks = neve.Peaks(public) if model.id == "icon-eu" else None  # neve nei comprensori, a valle e in quota
+    lost = 0  # scadenze di fila non scaricate
 
     def collect(done):
         for f in done:
@@ -129,14 +163,21 @@ def generate(model, run, public, work, workers, regions, charts, only_steps=None
     with ProcessPoolExecutor(max_workers=workers, mp_context=ctx, max_tasks_per_child=6) as pool:
         pending = set()
         for h in steps:
+            def one(h=h, cum=prev_cum):
+                out = prepare_step(model, run, h, cum)
+                if "mslp" not in out[2] or out[0] is None:
+                    raise RuntimeError("campi principali mancanti")
+                return out
             try:
-                lats, lons, arrays, prev_cum = prepare_step(model, run, h, prev_cum)
+                lats, lons, arrays, prev_cum = with_retries(f"+{h}h", one)
+                lost = 0
             except Exception as e:
                 log(f"    ! +{h}h non scaricata: {e}")
                 prev_cum = None
-                continue
-            if "mslp" not in arrays or lats is None:
-                log(f"    ! +{h}h incompleta, saltata")
+                lost += 1
+                if lost >= MAX_DI_FILA and not only_steps:
+                    log(f"    ! {lost} scadenze di fila non scaricate: mi fermo qui")
+                    break
                 continue
             if sampler is None:
                 sampler = points.sampler(lats, lons)
@@ -164,6 +205,11 @@ def generate(model, run, public, work, workers, regions, charts, only_steps=None
             done, pending = wait(pending, return_when=FIRST_COMPLETED)
             collect(done)
     shutil.rmtree(wdir, ignore_errors=True)
+    try:  # prima di scrivere qualunque cosa: una corsa a metà non deve toccare né le carte né la previsione dei comuni
+        check_complete(model, run, steps, {h for h, ok in results.items() if ok}, old, only_steps)
+    except Incompleta:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
     if rows:
         points.write_det(public, model, run.iso, rows)
     try:  # dati ora per ora sui comuni (non bloccano le carte se qualcosa va storto)
@@ -343,23 +389,29 @@ def main(argv=None):
                 continue
             entry = manifest[group].get(mid, {})
             same = entry.get("run") == run.iso and entry.get("schema", 1) >= C.SCHEMA
+            if (entry.get("run") or "") > run.iso and not a.force:  # una copia in ritardo non fa tornare indietro
+                log(f"{model.label}: pubblicata una corsa più nuova ({entry['run']}), la tengo")
+                continue
             if same and os.path.isdir(os.path.join(a.public, "maps", mid)) and not a.force:
                 log(f"{model.label}: la corsa {run.time:%d/%m %H}Z è già pubblicata")
                 continue
             log(f"{model.label}: genero la corsa {run.time:%d/%m/%Y %H}Z da {run.root}")
             t0 = time.time()
             if model.kind == "ens":
-                results, stage = ensemble.generate(model, run, a.public, a.work, a.workers, only)
+                results, stage = ensemble.generate(model, run, a.public, a.work, a.workers, only,
+                                                   lambda steps, got: check_complete(model, run, steps, got, entry, only))
                 ensemble.finalize(model, run, a.public, stage, results, manifest)
                 n = sum(len(v) for v in results.values()) * len(C.ENS_REGIONS)
             else:
                 regions = [r for r in all_regions if not model.regions or r in model.regions]
-                results, stage = generate(model, run, a.public, a.work, a.workers, regions, charts, only)
+                results, stage = generate(model, run, a.public, a.work, a.workers, regions, charts, only, entry)
                 finalize(model, run, a.public, stage, results, manifest, regions, charts)
                 n = sum(len(v) for v in results.values()) * len(regions)
             save_manifest(a.public, manifest)
             updated.append(mid)
             log(f"{model.label}: {n} carte in {time.time() - t0:.0f} s")
+        except Incompleta as e:
+            log(f"::warning::{model.label}: corsa {run.time:%d/%m %H}Z incompleta, {e}. Resta quella di prima, riprovo al prossimo giro")
         except Exception as e:
             errors.append(mid)
             log(f"::error::{model.label}: generazione non riuscita: {e}")
@@ -394,10 +446,12 @@ def main(argv=None):
         sci.update(a.public, log=log)
     except Exception as e:
         log(f"::warning::Piste da sci non aggiornate: {e}")
+    try:
+        stato.update(a.public, manifest, log=log)
+    except Exception as e:
+        log(f"::warning::Stato dei dati non aggiornato: {e}")
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(a.public) for f in fs) / 1e6
     log(f"Spazio occupato dal sito: {size:.0f} MB")
-    if size > 950:
-        log("::warning::Il sito supera 950 MB: GitHub Pages accetta al massimo 1 GB")
     gh_output(updated="true" if updated else "false", models=",".join(updated), errors=",".join(errors))
     return 0
 

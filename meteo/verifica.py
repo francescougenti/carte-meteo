@@ -6,6 +6,8 @@ Si conservano:
   - le massime e minime previste da ogni modello deterministico nel punto esatto di ogni stazione e alla sua quota,
     corsa per corsa (corse delle 00 e delle 12 UTC, da 1 a 5 giorni di anticipo).
 Dal confronto nasce la classifica: errore medio di ogni modello e giorni in cui è stato il più vicino al vero.
+Con le stesse corse si misura anche la previsione di Ventaglio, cioè la media pesata dei modelli (citta.WEIGHTS).
+I modelli si confrontano a parità di giorni: chi è mancato troppo a lungo resta fuori finché non recupera.
 
     data/verifica/osservazioni.json
     data/verifica/previsioni.json
@@ -143,6 +145,65 @@ def record_forecasts(path, sources, places, now):
 # --------------------------------------------------------------------------------------
 # Classifica
 # --------------------------------------------------------------------------------------
+MIX = "ventaglio"
+MIN_COVER = 0.35  # un modello entra in classifica se c'è in almeno il 35% dei casi
+
+
+def mixed(m):
+    """Errore della previsione di Ventaglio dagli errori dei modelli: stessa media pesata e stessi scarti di citta.place_day.
+    (Sottrarre a tutti la stessa osservazione non cambia né la mediana né i pesi, quindi il conto sugli errori è identico.)"""
+    if len(m) < 2:
+        return None
+    out = []
+    for k in (0, 1):
+        vals = {sid: e[k] for sid, e in m.items()}
+        if len(vals) >= 3:
+            med = float(np.median(list(vals.values())))
+            vals = {sid: v for sid, v in vals.items() if abs(v - med) <= 8}
+        out.append(sum(citta.WEIGHTS[s] * v for s, v in vals.items()) / sum(citta.WEIGHTS[s] for s in vals))
+    return tuple(out)
+
+
+def same_cases(cases):
+    """Solo i casi (giorno, {modello: errori}) con tutti i modelli in gara, così il confronto è sugli stessi giorni."""
+    if not cases:
+        return []
+    count = {}
+    for _, m in cases:
+        for sid in m:
+            count[sid] = count.get(sid, 0) + 1
+    ok = {sid for sid, n in count.items() if n >= MIN_COVER * len(cases)}
+    while len(ok) > 1:
+        full = [(d, {sid: m[sid] for sid in ok}) for d, m in cases if ok <= m.keys()]
+        if len(full) >= 0.3 * len(cases):
+            return full
+        ok.remove(min(ok, key=count.get))
+    return [(d, {sid: m[sid] for sid in ok}) for d, m in cases if ok <= m.keys()]
+
+
+def table(cases):
+    """{modello: errori} per un anticipo; con almeno due modelli c'è anche "ventaglio"."""
+    per, days = {}, set()
+    for day, m in same_cases(cases):
+        days.add(day)
+        best = min(m, key=lambda s: abs(m[s][0]) + abs(m[s][1])) if len(m) >= 3 else None
+        mix = mixed(m)
+        for sid, (emax, emin) in {**m, **({MIX: mix} if mix else {})}.items():
+            p = per.setdefault(sid, dict(emax=[], emin=[], vinti=0, gare=0))
+            p["emax"].append(emax)
+            p["emin"].append(emin)
+            if best is not None and sid != MIX:  # si vince solo tra modelli
+                p["gare"] += 1
+                p["vinti"] += sid == best
+    mean = lambda x: citta.rnd(np.mean(x), 2)  # noqa: E731
+    return {sid: dict(tipo=KIND.get(sid, MIX), n=len(p["emax"]), giorni=len(days),
+                      errore=mean(np.abs(p["emax"] + p["emin"])),
+                      errore_max=mean(np.abs(p["emax"])), errore_min=mean(np.abs(p["emin"])),
+                      scarto=mean(p["emax"] + p["emin"]), scarto_max=mean(p["emax"]), scarto_min=mean(p["emin"]),
+                      vinti=p["vinti"], gare=p["gare"])
+            for sid, p in per.items()}
+
+
 def scores(fc, ob, now):
     """Errore medio di massime e minime per modello, anticipo e stazione, sugli ultimi WINDOW giorni."""
     days_ok = {}
@@ -169,28 +230,8 @@ def scores(fc, ob, now):
                 err.setdefault((icao, day, lead), {})[sid] = (fmax - o[1], fmin - o[0])
 
     def summary(items):
-        out = {}
-        for lead in SCORE_LEADS:
-            cases = [m for (_, _, ld), m in items if ld == lead]
-            per = {}
-            for m in cases:
-                best = min(m, key=lambda s: abs(m[s][0]) + abs(m[s][1])) if len(m) >= 3 else None
-                for sid, (emax, emin) in m.items():
-                    p = per.setdefault(sid, dict(emax=[], emin=[], vinti=0, gare=0))
-                    p["emax"].append(emax)
-                    p["emin"].append(emin)
-                    if best is not None:
-                        p["gare"] += 1
-                        p["vinti"] += sid == best
-            if per:
-                out[str(lead)] = {sid: dict(tipo=KIND[sid], n=len(p["emax"]),
-                                            errore=citta.rnd(np.mean(np.abs(p["emax"] + p["emin"])), 2),
-                                            errore_max=citta.rnd(np.mean(np.abs(p["emax"])), 2),
-                                            errore_min=citta.rnd(np.mean(np.abs(p["emin"])), 2),
-                                            scarto=citta.rnd(np.mean(p["emax"] + p["emin"]), 2),
-                                            vinti=p["vinti"], gare=p["gare"])
-                                  for sid, p in per.items()}
-        return out
+        out = {str(lead): table([(d, m) for (_, d, ld), m in items if ld == lead]) for lead in SCORE_LEADS}
+        return {k: v for k, v in out.items() if v}
 
     items = list(err.items())
     by_station = {}

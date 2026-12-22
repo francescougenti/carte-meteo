@@ -19,18 +19,28 @@ PLACE_VARS = ("t2m", "tp6")  # per la previsione "La tua città"
 
 
 def _download(plan, threads=16):
+    """Scarica tutti i membri; quelli non arrivati si richiedono ancora una volta alla fine."""
     def one(item):
         key, (url, rng, sub) = item
         try:
             return key, (fetch(url, rng), sub)
         except Exception as e:
             return key, e
+    if not plan:
+        raise RuntimeError("nessun campo trovato")
     with ThreadPoolExecutor(threads) as ex:
-        return dict(ex.map(one, plan.items()))
+        out = dict(ex.map(one, plan.items()))
+        bad = [k for k, v in out.items() if isinstance(v, Exception)]
+        if bad:
+            time.sleep(10)
+            out.update(ex.map(one, [(k, plan[k]) for k in bad]))
+    return out
 
 
-def generate(model, run, public, work, workers, only_steps=None):
+def generate(model, run, public, work, workers, only_steps=None, check=None):
+    """check(scadenze, scadenze riuscite) può alzare un errore: allora non si scrive niente e resta la corsa di prima."""
     from . import render
+    from .build import MAX_DI_FILA, with_retries
 
     steps = model.steps(run)
     if only_steps:
@@ -46,7 +56,7 @@ def generate(model, run, public, work, workers, only_steps=None):
     places = luoghi.sample_points(with_stations=False)
     pseries = {v: np.full((len(places), nm, len(steps)), np.nan, np.float32) for v in PLACE_VARS}
     prev_tot, prev_ptot = [None] * nm, [None] * nm
-    results, t0 = {}, time.time()
+    results, t0, lost = {}, time.time(), 0
     sampler = psampler = None
 
     def collect(done):
@@ -63,9 +73,14 @@ def generate(model, run, public, work, workers, only_steps=None):
         pending = set()
         for si, h in enumerate(steps):
             try:
-                raw = _download(model.plan(run, h))
+                raw = with_retries(f"+{h}h", lambda h=h: _download(model.plan(run, h)))
+                lost = 0
             except Exception as e:
                 log(f"    ! +{h}h non scaricata: {e}")
+                lost += 1
+                if lost >= MAX_DI_FILA and not only_steps:
+                    log(f"    ! {lost} scadenze di fila non scaricate: mi fermo qui")
+                    break
                 continue
             stack, bad = [None] * nm, 0
             for (mi, key), val in raw.items():
@@ -112,6 +127,12 @@ def generate(model, run, public, work, workers, only_steps=None):
             done, pending = wait(pending, return_when=FIRST_COMPLETED)
             collect(done)
     shutil.rmtree(wdir, ignore_errors=True)
+    if check:
+        try:
+            check(steps, {h for h, ok in results.items() if ok})
+        except Exception:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
     valids = [(run.time + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ") for h in steps]
     points.write_ens(public, model, run.iso, steps, valids, series)
     points.write_samples(public, model.id, run.iso, [p["id"] for p in places], steps, valids, pseries)

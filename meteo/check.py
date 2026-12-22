@@ -55,7 +55,7 @@ def main(argv=None):
             log(f"{model.label}: nessuna corsa completa trovata")
             continue
         log(f"{model.label}: ultima corsa {run.time:%d/%m %H}Z, pubblicata {cur or 'nessuna'}")
-        if a.force or run.iso != cur:
+        if a.force or run.iso > (cur or ""):  # una copia in ritardo non deve far tornare indietro
             need.append(mid)
     extra = ["centraline"] if stations_due(a.manifest_url) else []
     out = os.environ.get("GITHUB_OUTPUT")

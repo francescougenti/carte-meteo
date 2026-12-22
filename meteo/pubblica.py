@@ -141,7 +141,7 @@ def carica(cartella, token):
     if max(sizes) > MAX_MB * 1024 * 1024:
         raise RuntimeError(f"una carta supera {MAX_MB} MB")
     env = {**os.environ, "CLOUDFLARE_API_TOKEN": token, "CLOUDFLARE_ACCOUNT_ID": account(token),
-           "CI": "1", "WRANGLER_SEND_METRICS": "false", "NO_COLOR": "1"}
+           "CI": "1", "WRANGLER_SEND_METRICS": "false", "WRANGLER_HIDE_BANNER": "true", "NO_COLOR": "1"}
     destinazione = ("pages", "deploy", cartella, "--project-name", PROGETTO, "--branch", "main", "--commit-dirty=true")
     for k in range(3):
         t0 = time.time()
@@ -154,7 +154,7 @@ def carica(cartella, token):
         if CHIAVE.search(out):  # inutile riprovare: va corretto il segreto
             raise RuntimeError("Cloudflare rifiuta la chiave: controllare CLOUDFLARE_API_TOKEN "
                                "(permesso Cloudflare Pages: Edit) e CLOUDFLARE_ACCOUNT_ID")
-        if k == 0:  # la prima volta il progetto non esiste ancora
+        if "does not exist" in out:  # la prima volta il progetto non c'è ancora
             _, out = wrangler(env, "pages", "project", "create", PROGETTO, "--production-branch", "main", timeout=300)
             log(out.strip()[-600:])
         else:

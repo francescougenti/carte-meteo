@@ -206,20 +206,46 @@ def qfrom(rh, t_c, p):
     return 0.622 * e / (p - 0.378 * e)
 
 
+def encode_triangles(values, number=62, short=None):
+    """Un campo sulla griglia a triangoli di ICON: solo l'elenco dei valori, senza coordinate."""
+    h = eccodes.codes_grib_new_from_samples("GRIB2")
+    eccodes.codes_set(h, "gridDefinitionTemplateNumber", 101)
+    eccodes.codes_set(h, "numberOfDataPoints", values.size)
+    eccodes.codes_set(h, "numberOfGridUsed", number)
+    if short:
+        eccodes.codes_set(h, "centre", "edzw")
+        eccodes.codes_set(h, "shortName", short)
+    eccodes.codes_set(h, "bitsPerValue", 16)
+    eccodes.codes_set_values(h, values.astype(float).ravel())
+    msg = eccodes.codes_get_message(h)
+    eccodes.codes_release(h)
+    return msg
+
+
 def write_icon(run, steps):
-    """ICON-EU: un file .bz2 per campo, griglia regionale 0.0625°."""
-    import bz2
-    lat = np.round(np.arange(29.5, 70.5 + 1e-6, 0.0625), 4)
-    lon = np.round(np.arange(-23.5, 62.5 + 1e-6, 0.0625), 4)
-    stamp, hh = run.strftime("%Y%m%d%H"), run.strftime("%H")
+    """ICON-EU: un file per campo sulla griglia a triangoli, nelle cartelle p/<CAMPO>/[lvt1/100/lv1/<Pa>/]r/<corsa>/s/."""
+    lat = np.round(np.arange(27.5, 68.01, 0.125), 4)
+    lon = np.round(np.arange(-27.0, 50.01, 0.125), 4)
+    LO, LA = np.meshgrid(lon, lat)
+    LO = LO + np.where(np.arange(len(lat)) % 2, 0.0625, 0.0)[:, None]  # righe sfalsate: tra i centri si formano triangoli
+
+    def put(param, level, step, v):
+        folder = os.path.join(OUT, "icon", param.upper(), *(["lvt1", "100", "lv1", str(int(level) * 100)] if level else []),
+                              "r", run.strftime("%Y-%m-%dT%H:00"), "s")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, f"PT{step:03d}H00M.grib2"), "wb") as f:
+            f.write(encode_triangles(v, short="HZEROCL" if param == "hzerocl" else None))
+
+    put("clat", None, 0, LA), put("clon", None, 0, LO)
     for st in sorted(steps):
         a = atmosphere(lon, run.hour + st, 2000 + st, lat1d=lat)
         cum = sum(atmosphere(lon, run.hour + k + 6, 2000 + k, lat1d=lat)["rate6"] for k in range(0, st, 6)) \
             if st else a["mslp"] * 0
+        zero = (a["t850"] - 273.15) * 150 + 1500
         single = {"pmsl": a["mslp"], "t_2m": a["t2m"], "u_10m": a["u10"], "v_10m": a["v10"],
                   "vmax_10m": a["gust"], "cape_ml": a["cape"], "clct": a["tcc"], "tqv": a["pwat"],
                   "tot_prec": cum, "h_snow": np.clip((2 - (a["t2m"] - 273.15)) * 0.05, 0, None),
-                  "hzerocl": np.clip((a["t850"] - 273.15) * 150 + 1500, 0, None)}
+                  "hzerocl": np.where(zero > 0, zero, -999.0)}
         press = {("fi", "500"): a["z500"] * 9.80665, ("fi", "1000"): a["z1000"] * 9.80665,
                  ("fi", "250"): a["z250"] * 9.80665, ("t", "850"): a["t850"], ("t", "500"): a["t500"],
                  ("relhum", "850"): a["rh850"], ("relhum", "700"): a["rh700"],
@@ -227,19 +253,11 @@ def write_icon(run, steps):
         if st:
             single.update(tmax_2m=a["t2m"] + 1.0, tmin_2m=a["t2m"] - 1.0)
         else:
-            folder = os.path.join(OUT, "icon", hh, "hsurf")
-            os.makedirs(folder, exist_ok=True)
-            name = f"icon-eu_europe_regular-lat-lon_time-invariant_{stamp}_HSURF.grib2.bz2"
-            with open(os.path.join(folder, name), "wb") as f:
-                f.write(bz2.compress(encode(a["orog"], -23.5, lat1d=lat), 1))
-        items = [(p, None, v) for p, v in single.items()] + [(p, lv, v) for (p, lv), v in press.items()]
-        for p, lv, v in items:
-            folder = os.path.join(OUT, "icon", hh, p)
-            os.makedirs(folder, exist_ok=True)
-            kind = "pressure-level" if lv else "single-level"
-            name = f"icon-eu_europe_regular-lat-lon_{kind}_{stamp}_{st:03d}_{lv + '_' if lv else ''}{p.upper()}.grib2.bz2"
-            with open(os.path.join(folder, name), "wb") as f:
-                f.write(bz2.compress(encode(v, -23.5, lat1d=lat), 1))
+            put("hsurf", None, 0, a["orog"])
+        for p, v in single.items():
+            put(p, None, st, v)
+        for (p, lv), v in press.items():
+            put(p, lv, st, v)
     print("ICON-EU", run, sorted(steps))
 
 

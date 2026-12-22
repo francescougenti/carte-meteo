@@ -13,7 +13,7 @@ import numpy as np
 
 # numero della griglia ICON (chiave GRIB numberOfGridUsed) -> griglia regolare: lat minima e massima, lon minima e massima, passo
 TARGETS = {
-    62: (29.5, 70.5, -23.5, 62.5, 0.0625),  # ICON-EU, la stessa griglia regolare che DWD pubblicava prima
+    62: (29.5, 66.0, -25.25, 48.0, 0.0625),  # ICON-EU: quanto serve alle carte di Italia ed Europa occidentale
 }
 _cache, _lock = {}, threading.Lock()
 _coords = {}  # numero della griglia -> funzione che ne scarica i centri

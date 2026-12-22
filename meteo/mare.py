@@ -17,7 +17,7 @@ import shapely.wkb
 from scipy.spatial import cKDTree
 
 from . import luoghi, points
-from .sources import download, first_working, http_get
+from .sources import download, fetch
 
 COAST_KM = 12.0
 KEYS = {"swh": "swh", "mwd": "mwd", "pp1d": "pp1d"}
@@ -96,9 +96,8 @@ def url(root, t, step):
 
 
 def plan(model, run, step):
-    roots = [run.root] + [r for r in model.roots if r != run.root]
-    u, text = first_working([url(r, run.time, step) for r in roots],
-                            lambda x: http_get(x[: -len(".grib2")] + ".index"))
+    u = url(run.root, run.time, step)
+    text = fetch(u[: -len(".grib2")] + ".index")
     entries = [json.loads(line) for line in text.decode().splitlines() if line.strip()]
     out = {}
     for key, name in KEYS.items():
