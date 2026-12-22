@@ -63,6 +63,11 @@ def get_json(url):
     return rows
 
 
+def cella(campo, v):
+    """Un decimale basta per le misure, non per la posizione: 0,1 gradi sono circa 10 km."""
+    return round(v, 4 if campo in ("lat", "lon") else 1) if isinstance(v, float) else v
+
+
 def num(v):
     try:
         x = float(v)
@@ -360,7 +365,7 @@ def update(public, log=print, now=None):
         seen = seen[seen >= 0]
         o["affidabilita"] = int(round(100 * seen.mean())) if len(seen) else None
         o["ora"] = s["ora"].strftime("%Y-%m-%dT%H:%MZ")
-        out.append([None if o[k] is None else (round(o[k], 1) if isinstance(o[k], float) else o[k]) for k in CAMPI])
+        out.append([cella(k, o[k]) for k in CAMPI])
     counts = {}
     for r in reason:
         if r and r != "senza_t":

@@ -29,5 +29,15 @@ class Classifica(unittest.TestCase):
         self.assertEqual(t["ventaglio"]["gare"], 0)
 
 
+class Posizioni(unittest.TestCase):
+    def test_le_centraline_non_si_spostano(self):
+        """Le misure hanno un decimale, le coordinate quattro (circa 10 metri)."""
+        from meteo.stazioni import cella
+        self.assertEqual(cella("lat", 40.72964), 40.7296)
+        self.assertEqual(cella("lon", 17.57713), 17.5771)
+        self.assertEqual(cella("t", 12.34), 12.3)
+        self.assertIsNone(cella("lat", None))
+
+
 if __name__ == "__main__":
     unittest.main()
