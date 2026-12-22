@@ -40,6 +40,11 @@ def douglas(h):
     return 9
 
 
+# isole abitate troppo piccole per la linea di costa di Natural Earth
+ISOLE = [(40.895, 12.965), (42.120, 15.503), (38.638, 15.076), (37.988, 12.341), (40.555, 14.243), (42.254, 11.103),
+         (42.585, 10.096), (43.429, 9.905)]  # Ponza, Tremiti, Panarea, Levanzo, Capri, Giannutri, Pianosa, Gorgona
+
+
 def _xyz(lat, lon):
     la, lo = np.radians(lat), np.radians(lon)
     return np.column_stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)])
@@ -54,16 +59,21 @@ def coast_tree():
         for k in range(n + 1):
             p = line.interpolate(k / n, normalized=True)
             pts.append((p.y, p.x))
-    pts = np.array(pts)
+    pts = np.array(pts + ISOLE)
     return cKDTree(_xyz(pts[:, 0], pts[:, 1]))
+
+
+def km_from_coast(lat, lon):
+    """Distanza dalla costa (km) di uno o più punti."""
+    d, _ = coast_tree().query(_xyz(np.asarray(lat, float), np.asarray(lon, float)))
+    return 2 * R_EARTH * np.arcsin(np.minimum(d / 2, 1.0))
 
 
 @functools.lru_cache(maxsize=1)
 def coast_km():
     """{id del comune: distanza dalla costa in km} per i comuni entro COAST_KM dal mare."""
     places = luoghi.all_places()
-    d, _ = coast_tree().query(_xyz(np.array([p["lat"] for p in places]), np.array([p["lon"] for p in places])))
-    km = 2 * R_EARTH * np.arcsin(np.minimum(d / 2, 1.0))
+    km = km_from_coast([p["lat"] for p in places], [p["lon"] for p in places])
     return {p["id"]: round(float(k), 1) for p, k in zip(places, km) if k <= COAST_KM}
 
 

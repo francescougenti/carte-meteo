@@ -24,6 +24,24 @@ Tutti i 7.894 comuni, per la ricerca e "Vicino a me":
 `{"campi": ["id", "nome", "altro", "sigla", "lat", "lon", "alt", "file"], "province": {sigla: [provincia, regione]}, "comuni": [[...], ...]}`.
 `file` è `citta/<id>` o `celle/<id>`.
 
+
+## `data/citta/localita.json`
+
+Oltre 52.000 frazioni, località di mare e di montagna, quartieri e passi, raggruppati per comune (`meteo/citta.py`, `write_localita`):
+`{"campi": ["nome", "dlat", "dlon", "alt", "noto", "file", "mare", "altro"], "file": [...], "localita": {id del comune: [[...], ...]}}`.
+
+- `dlat`, `dlon`: differenza dal centro del comune in millesimi di grado; `alt` in metri;
+- `noto`: 3 molto nota, 2 abbastanza, 1 centro con almeno 200 abitanti, 0 le altre (serve a ordinare la ricerca);
+- `file`: posto nell'elenco `file` della previsione usata, cioè il punto o la zona più vicini contando anche il dislivello
+  (100 m valgono 1 km). Chi è entro 5 km dal mare prende un punto con lo stato del mare;
+- `mare`: distanza dalla costa in km, solo se è sul mare; `altro`: un altro nome (tedesco in Alto Adige, o quello più usato).
+  I campi vuoti in fondo alla riga mancano.
+
+L'identificativo di una località è `comune/nome`, per esempio `pinzolo/madonna-di-campiglio`: l'indirizzo è `#citta/pinzolo/madonna-di-campiglio`.
+Il sito adatta la previsione alla quota della località come fa per i comuni delle zone; allerte e provincia sono quelle del comune.
+
+`elenchi` in `indice.json` è la versione di `comuni.json` e `localita.json`: finché non cambia il sito usa quelli già scaricati.
+
 ## `data/citta/indice.json`
 
 Elenco dei capoluoghi, per la ricerca rapida e le anteprime.

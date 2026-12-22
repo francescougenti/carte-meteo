@@ -1,12 +1,12 @@
 /* Ventaglio: il sito si apre anche offline, con l'ultima previsione scaricata.
    - pagine, stili e script: subito dalla memoria, aggiornati in sottofondo
-   - dati (data/): prima dalla rete, dalla memoria solo se la rete manca
+   - dati (data/): prima dalla rete, dalla memoria solo se la rete manca (gli elenchi dei luoghi una volta per versione)
    - carte (maps/): dalla memoria se già viste, al massimo le ultime 80 */
-const SHELL = "ventaglio-pagine-v14";
+const SHELL = "ventaglio-pagine-v15";
 const DATA = "ventaglio-dati-v1";
 const MAPS = "ventaglio-carte-v1";
 // gli script hanno la versione nell'indirizzo (?v=): una pagina nuova non può mai prendere uno script vecchio
-const SHELL_FILES = ["./", "citta.js?v=14", "citta.css?v=14", "radar.js?v=14", "icona.svg", "vendor/chart.umd.js", "manifest.webmanifest"];
+const SHELL_FILES = ["./", "citta.js?v=15", "citta.css?v=15", "radar.js?v=15", "icona.svg", "vendor/chart.umd.js", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   // "reload": si scaricano davvero dal sito, non dalla memoria del browser (altrimenti può restare un file vecchio)
@@ -25,7 +25,8 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.includes("/data/")) e.respondWith(networkFirst(req));
+  if (/\/data\/citta\/(comuni|localita)\.json$/.test(url.pathname) && url.searchParams.has("v")) e.respondWith(listOnce(req));
+  else if (url.pathname.includes("/data/")) e.respondWith(networkFirst(req));
   else if (url.pathname.includes("/maps/")) e.respondWith(cacheFirst(req));
   else e.respondWith(staleWhileRevalidate(req));
 });
@@ -45,6 +46,25 @@ async function networkFirst(req) {
   } catch (err) {
     const hit = await cache.match(bare(req));
     if (hit) return hit;
+    throw err;
+  }
+}
+
+// gli elenchi dei luoghi sono grandi e cambiano di rado: con la stessa versione (?v=) bastano quelli già scaricati
+async function listOnce(req) {
+  const cache = await caches.open(DATA);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  try {
+    const res = await fetch(req);
+    if (res.ok) {
+      await cache.delete(req, { ignoreSearch: true });
+      await cache.put(req, res.clone());
+    }
+    return res;
+  } catch (err) {
+    const old = await cache.match(req, { ignoreSearch: true });
+    if (old) return old;
     throw err;
   }
 }

@@ -4,7 +4,7 @@ Fonte: LiftRadar (liftradar.eu), che raccoglie due volte al giorno i bollettini 
 turistici (Dolomiti Superski tramite l'Open Data Hub dell'Alto Adige, Valle d'Aosta, Trentino, Bormio,
 Livigno, Friuli Venezia Giulia...) e il pericolo valanghe AINEVA / Euregio.
 
-Risultato: data/sci.json, con il comune più vicino a ogni comprensorio (per la previsione).
+Risultato: data/sci.json, con la località che dà il nome a ogni comprensorio o il comune più vicino (per la previsione).
 """
 import datetime as dt
 import json
@@ -62,6 +62,28 @@ def nearest_comune(lat, lon, places, xyz):
     return places[k], d
 
 
+def words(s):
+    return luoghi.slug(s).split("-")
+
+
+def named_place(name, lat, lon, max_km=9.0):
+    """La località nota che dà il nome al comprensorio ("Madonna di Campiglio", "San Martino di Castrozza - Passo Rolle")."""
+    best = None
+    text = "-" + "-".join(words(name.replace("/", "-"))) + "-"
+    r = np.pi / 180
+    for p in luoghi.localities():
+        if not p["noto"] or abs(p["lat"] - lat) > 0.1 or abs(p["lon"] - lon) > 0.15:
+            continue
+        pos = min((k for k in (text.find(f"-{luoghi.slug(n)}-") for n in (p["name"], p["alt_name"]) if n and len(n) > 4) if k >= 0), default=None)
+        if pos is None:
+            continue
+        h = np.sin((p["lat"] - lat) * r / 2) ** 2 + np.cos(lat * r) * np.cos(p["lat"] * r) * np.sin((p["lon"] - lon) * r / 2) ** 2
+        d = 12742 * float(np.arcsin(np.sqrt(h)))
+        if d <= max_km and (best is None or (pos, d) < best[0]):  # il primo nome citato, poi il più vicino
+            best = ((pos, d), p, d)
+    return best and best[1:]
+
+
 def update(public, log=print):
     data = fetch()
     resorts = [r for r in data.get("resorts", []) if r.get("country") == "it" and r.get("location")]
@@ -75,7 +97,7 @@ def update(public, log=print):
     out = []
     for r in resorts:
         loc = r["location"]
-        c, d = nearest_comune(loc["lat"], loc["lon"], places, xyz)
+        c, d = named_place(r["name"], loc["lat"], loc["lon"]) or nearest_comune(loc["lat"], loc["lon"], places, xyz)
         lifts, slopes, snow, av = r.get("lifts") or {}, r.get("slopes") or {}, r.get("snow") or {}, r.get("avalanche") or {}
         out.append(dict(
             id=r["id"], nome=r["name"], regione=r.get("region"), lat=round(loc["lat"], 4), lon=round(loc["lon"], 4),

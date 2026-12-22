@@ -358,7 +358,7 @@ function skiPage() {
     <h1>Neve e piste</h1>
     <p class="lede">Oggi in Italia sono aperti <b>${t.aperti} comprensori su ${t.comprensori}</b>${t.impianti ? `, con ${num(t.impianti[0])} impianti su ${num(t.impianti[1])}` : ""}${t.km && t.km[1] ? ` e ${num(t.km[0])} km di piste su ${num(t.km[1])}` : ""}.</p>
     <p class="muted">Dai bollettini dei comprensori e degli enti turistici, raccolti due volte al giorno da <a href="${esc(S.link)}" target="_blank" rel="noopener">LiftRadar</a>${when ? `; aggiornati ${esc(when)}` : ""}.
-      Mancano per ora Piemonte, Appennini e Sicilia. Il pericolo valanghe è quello dei bollettini AINEVA ed Euregio (1 debole, 5 molto forte).</p>
+      Alcuni comprensori non pubblicano un bollettino. Il pericolo valanghe è quello dei bollettini AINEVA ed Euregio (1 debole, 5 molto forte).</p>
     ${lists}
   </article>`;
 }
@@ -530,6 +530,7 @@ async function loadAlerts() {
 const listIt = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} e ${a[a.length - 1]}`);
 /** Allerta del comune per un giorno: livello (1 gialla, 2 arancione, 3 rossa) e frase. */
 function alertOf(id, iso) {
+  id = id.split("/")[0];  // per una località vale l'allerta del suo comune
   const A = C.alerts;
   if (!A || !A.comuni || A.comuni[id] == null) return null;
   const z = A.zone[A.comuni[id]];
@@ -905,7 +906,7 @@ function chartsLinkBlock(d) {
   return l ? `<h3>La cartografia</h3><p>${l}</p>` : "";
 }
 
-function search(placeholder = "Cerca il tuo comune", extra = "") {
+function search(placeholder = "Cerca un comune o una località", extra = "") {
   return `<div class="search" role="search">
     <div class="combo">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
@@ -923,28 +924,40 @@ function wireSearch(root) {
   const q = root.querySelector("#q"), list = root.querySelector("#qList");
   if (!q) return;
   let items = [], act = -1;
-  const prep = (arr) => arr.map((p) => ({ p, n: norm(p.nome), a: norm(p.altro), pr: norm(p.provincia), s: norm(p.sigla) }));
-  let places = prep(C.index.luoghi);
-  const more = () => loadComuni().then((all) => { places = prep(all); if (q.value) render(); }).catch(() => {});
-  q.addEventListener("focus", more, { once: true });
+  // finché gli elenchi non sono arrivati si cerca tra i capoluoghi, e si dice che la ricerca non è finita
+  let places = C.places || prepComuni(C.index.luoghi), pending = null, failed = false;
+  const ready = () => C.places && (C.places.full || !C.index.elenchi?.localita);
+  const more = () => {
+    if (ready() || pending) return;
+    failed = false;
+    pending = (async () => {
+      if (!C.places) { C.places = places = prepComuni(await loadComuni()); if (document.activeElement === q) render(); }
+      if (C.index.elenchi?.localita) {
+        const loc = await loadLocalita();
+        if (!C.places.full) { C.places = C.places.concat(prepLocalita(loc)); C.places.full = true; }
+      }
+      places = C.places;
+    })().catch(() => { failed = true; }).finally(() => { pending = null; if (document.activeElement === q) render(); });
+  };
+  q.addEventListener("focus", more);
   const pick = (p) => { list.hidden = true; q.setAttribute("aria-expanded", "false"); C.go(p.id); };
   const render = () => {
     const v = norm(q.value);
     if (!v) { list.hidden = true; q.setAttribute("aria-expanded", "false"); return; }
-    items = places.map((x) => {
-      let r = x.n.startsWith(v) ? 0 : x.n.split(" ").some((w) => w.startsWith(v)) ? 1 : x.n.includes(v) ? 2
-        : x.a && x.a.includes(v) ? 2 : x.pr.startsWith(v) || x.s === v ? 3 : 9;
-      return { x, r };
-    }).filter((o) => o.r < 9).sort((a, b) => a.r - b.r || a.x.n.localeCompare(b.x.n)).slice(0, 8).map((o) => o.x.p);
+    items = findPlaces(places, v);
     act = items.length ? 0 : -1;
-    list.innerHTML = items.length
-      ? items.map((p, i) => `<li role="option" id="opt${i}" aria-selected="${i === act}" data-i="${i}">${esc(p.nome)} <span>${esc(p.sigla)}, ${esc(p.regione)}</span></li>`).join("")
-      : `<li class="none">Nessun comune con questo nome. Controlla come l'hai scritto.</li>`;
+    const row = (p, i) => `<li role="option" id="opt${i}" aria-selected="${i === act}" data-i="${i}">${esc(p.nome)}${p.altro && p.comune && !norm(p.nome).includes(v) && norm(p.altro).includes(v) ? ` (${esc(p.altro)})` : ""} <span>${
+      p.comune ? `${esc(p.comune.nome)} (${esc(p.sigla)})` : `${esc(p.sigla)}, ${esc(p.regione)}`}</span></li>`;
+    const note = ready() ? (!items.length ? "Nessun luogo con questo nome. Controlla come l'hai scritto."
+        : items.hidden > 0 ? "Ci sono altri luoghi con questo nome: aggiungi il comune o la provincia." : "")
+      : failed ? "Non riesco a scaricare l'elenco completo dei luoghi. Controlla la connessione e scrivi ancora."
+      : "Cerco tra tutti i comuni e le località…";
+    list.innerHTML = items.map(row).join("") + (note ? `<li class="none">${note}</li>` : "");
     list.hidden = false;
     q.setAttribute("aria-expanded", "true");
     q.setAttribute("aria-activedescendant", act >= 0 ? "opt0" : "");
   };
-  q.addEventListener("input", render);
+  q.addEventListener("input", () => { more(); render(); });
   q.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (!items.length) return;
@@ -958,6 +971,49 @@ function wireSearch(root) {
   list.addEventListener("mousedown", (e) => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pick(items[+li.dataset.i]); } });
   q.addEventListener("blur", () => setTimeout(() => { list.hidden = true; q.setAttribute("aria-expanded", "false"); }, 150));
   root.querySelector("#near").addEventListener("click", () => locate(root));
+}
+
+// ---------- la ricerca dei luoghi ----------
+const ALTRI_NOMI = { peio: "Pejo", sesto: "Sesto Pusteria" };  // comuni scritti spesso in un altro modo
+const prepComuni = (arr) => arr.map((p) => ({ p, n: norm(p.nome), a: norm(`${p.altro || ""} ${ALTRI_NOMI[p.id] || ""}`), z: norm(`${p.provincia} ${p.sigla}`), w: 2 }));
+/** Le località si preparano senza creare un oggetto per ognuna: si fa solo per quelle mostrate. `w` è quanto sono note. */
+function prepLocalita(loc) {
+  const here = C.data || (store("citta") && C.comuniById?.get(String(store("citta")).split("/")[0]));
+  const ctx = new Map();
+  return loc.map((l) => {
+    const { c, r } = l;
+    let t = ctx.get(c);
+    if (!t) ctx.set(c, t = { z: norm(`${c.nome} ${c.provincia} ${c.sigla}`), near: here && km(here, c) < 40 ? 1 : 0 });
+    return { l, n: norm(r[0]), a: r[7] ? norm(r[7]) : "", z: t.z, w: [0, 0.3, 1, 1.9][r[4]] + t.near, known: r[4] === 3 || t.near };
+  });
+}
+/** Gli 8 luoghi che assomigliano di più a quello scritto. A parità, prima i comuni, le località note e quelle vicine. */
+function findPlaces(places, v) {
+  const words = v.split(" "), joined = v.replace(/ /g, ""), best = [];
+  let same = 0;
+  for (const x of places) {
+    if (v.length < 3 && x.w < 1.9) continue;
+    const n = x.n, a = x.a;
+    let r;
+    // una piccola frazione lontana con lo stesso nome viene dopo i comuni che iniziano così (Cortina d'Ampezzo)
+    if (n === v || a === v) { same++; r = x.l && !x.known ? 0.5 : -1; }
+    else if (n.startsWith(v)) r = 1;
+    else if (n.includes(` ${v}`) || (a && (a.startsWith(v) || a.includes(` ${v}`)))) r = 2;
+    else if (joined.length >= 5 && n.length >= joined.length && n.replace(/ /g, "").startsWith(joined)) r = 2;  // "pontedilegno"
+    else if (words.length > 1 && words.every((w) => ` ${n} ${a} ${x.z}`.includes(` ${w}`)) && words.some((w) => ` ${n} ${a}`.includes(` ${w}`))) r = 2;
+    else if (v.length >= 3 && n.includes(v)) r = 4;
+    else if (!x.l && ` ${x.z}`.includes(` ${v}`)) r = 6;  // la provincia
+    else continue;
+    const s = r - x.w;
+    if (best.length === 8 && (s > best[7].s || (s === best[7].s && n >= best[7].x.n))) continue;
+    let i = best.length;
+    while (i && (s < best[i - 1].s || (s === best[i - 1].s && n < best[i - 1].x.n))) i--;
+    best.splice(i, 0, { x, s });
+    if (best.length > 8) best.pop();
+  }
+  const out = best.map(({ x }) => x.p || locality(x.l));
+  out.hidden = same - best.filter(({ x }) => x.n === v || x.a === v).length;  // omonimi rimasti fuori
+  return out;
 }
 
 function locate(root) {
@@ -999,11 +1055,10 @@ function favChips(current) {
 async function favDay(f) {
   const p = C.index.luoghi.find((x) => x.id === f.id);
   if (p) return { ...p.giorni[0], p: p.giorni[0].p };
-  const all = await loadComuni();
-  const c = C.comuniById.get(f.id);
+  const c = await findPlace(f.id);
   if (!c) return null;
   const z = await getJSON(`data/${c.file}.json?u=${encodeURIComponent(C.index.aggiornato)}`);
-  const d = (c.file.startsWith("celle/") ? adapt(z, c) : z).giorni[0];
+  const d = (c.comune || c.file.startsWith("celle/") ? adapt(z, c) : z).giorni[0];
   return d && { data: d.data, min: d.min, max: d.max, p: d.pioggia?.p, codice: d.codice, stato: d.incertezza?.stato };
 }
 function favCard(f, d) {
@@ -1103,7 +1158,7 @@ async function shareCard(data) {
   const blob = await drawCard(data);
   if (!blob) return;
   const name = data.nome.split("/")[0];
-  const file = new File([blob], `ventaglio-${data.id}.png`, { type: "image/png" });
+  const file = new File([blob], `ventaglio-${data.id.replace("/", "-")}.png`, { type: "image/png" });
   const url = `${location.origin}${location.pathname}#citta/${data.id}`;
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: `Il meteo di ${name}`, text: `Il meteo di ${name} su Ventaglio: ${url}` }); return; }
@@ -1135,7 +1190,7 @@ function homePage() {
       ${fansExplain()}
     </div>
     <p class="lede">Il meteo del tuo comune e quanto è sicuro. Più il ventaglio di un giorno è chiuso, più puoi fidarti della previsione.</p>
-    ${search("Cerca il tuo comune")}
+    ${search("Cerca un comune o una località")}
     ${favBlock}
     <a class="radar-card" href="#radar">${RADAR_ICON}<span><b>Radar della pioggia</b>Dove piove adesso in Italia, dalla Protezione Civile</span></a>
     <h2 class="regs-title">I capoluoghi</h2>
@@ -1152,6 +1207,7 @@ function cityPage(data) {
   const up = Date.parse(data.aggiornato);
   const name = data.nome.split("/")[0];
   const where = [data.alt != null ? `${num(data.alt)} m` : null, `aggiornato ${whenText(up)}`].filter(Boolean).join(" · ");
+  const inComune = data.comune ? `Nel comune di <a href="#citta/${esc(data.comune.id)}">${esc(data.comune.nome)}</a> · ` : "";
   const nota = store("nota");
   if (nota) store("nota", null);
   const fav = isFav(data.id);
@@ -1159,9 +1215,9 @@ function cityPage(data) {
     <header class="c-head">
       <div class="c-title">
         <h1${name.length > 13 ? ' class="long"' : ""}><span class="c-name">${esc(name)}${data.sigla && (data.zona || data.capoluogo === false) ? ` <span class="c-prov" title="${esc(String(data.provincia || "").split("/")[0])}">(${esc(data.sigla)})</span>` : ""}</span><button type="button" class="share" id="share" aria-label="Condividi la previsione" title="Condividi la previsione">${SHARE}</button><button type="button" class="star" id="star" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}" title="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${STAR}</button></h1>
-        <p class="where">${esc(where)}</p>
+        <p class="where">${inComune}${esc(where)}</p>
       </div>
-      <div class="c-tools">${search("Cerca un altro comune", `<a class="radar-btn" href="#radar/${esc(data.id)}">${RADAR_ICON}<span>Radar</span></a>`)}</div>
+      <div class="c-tools">${search("Cerca un altro luogo", `<a class="radar-btn" href="#radar/${esc(data.id)}">${RADAR_ICON}<span>Radar</span></a>`)}</div>
     </header>
     ${favChips(data.id)}
     ${nota ? `<p class="note">${esc(nota)}</p>` : ""}
@@ -1219,10 +1275,14 @@ function infoPage() {
     <h2>I limiti</h2>
     <p>I modelli hanno maglie di 7–25 km: valli strette, coste e temporali locali possono andare diversamente. Le temperature del giorno sono stimate dai valori ogni 6 ore e dai massimi e minimi dei modelli quando ci sono.
       Per chi vuole vedere tutto c'è l'area <a href="#carte">Appassionati meteo</a>, con la cartografia dei modelli, i confronti, gli ensemble e i meteogrammi.</p>
-    <h2>Tutti i comuni</h2>
+    <h2>Tutti i comuni e le località</h2>
     <p>I capoluoghi di provincia hanno una previsione calcolata esattamente nel loro punto. Gli altri comuni sono raggruppati in zone di circa 25 km, la maglia dei modelli globali:
       la previsione si calcola una volta per zona e il sito la adatta alla quota del tuo comune, con temperature più basse di circa 6,5 gradi ogni 1.000 metri
       e la neve al posto della pioggia quando il comune è sopra la quota neve.</p>
+    <p>Ci sono anche più di 50.000 frazioni, località di mare e di montagna, quartieri e passi, per esempio
+      <a href="#citta/pinzolo/madonna-di-campiglio">Madonna di Campiglio</a> o <a href="#citta/valtournenche/breuil-cervinia">Breuil-Cervinia</a>.
+      Ognuno usa la previsione del punto o della zona più vicini, portata alla sua altitudine: a Madonna di Campiglio, 700 metri più in alto di Pinzolo, fa quasi 5 gradi in meno.
+      Se un nome si ripete, aggiungi il comune o la provincia: "Villanova Ostuni".</p>
     <h2>Il perché, con la carta</h2>
     <p>Per ogni giorno Ventaglio cerca la causa principale del tempo che farà: aria più fredda o più calda in arrivo (e da dove), una bassa pressione, l'alta pressione,
       aria instabile, vento forte, lo zero termico basso. Te la spiega in una frase e ti mostra la carta dei modelli che la fa vedere, la stessa che guardano gli appassionati.</p>
@@ -1261,7 +1321,7 @@ function infoPage() {
     <p>Ventaglio si installa sulla schermata iniziale e si apre come un'app, anche con la connessione lenta: mostra l'ultima previsione scaricata.
       Su Android e sui computer usa il pulsante "Installa" in alto, oppure il menu del browser. Su iPhone e iPad, in Safari: tocca Condividi, poi "Aggiungi alla schermata Home".</p>
     <h2>Fonti e licenze</h2>
-    <p>ECMWF Open Data (IFS, AIFS, ENS), licenza CC BY 4.0. NOAA/NCEP (GFS, GEFS), pubblico dominio. Deutscher Wetterdienst (ICON-EU). Elenco dei comuni: dati ISTAT tramite Garda Informatica (licenza MIT).
+    <p>ECMWF Open Data (IFS, AIFS, ENS), licenza CC BY 4.0. NOAA/NCEP (GFS, GEFS), pubblico dominio. Deutscher Wetterdienst (ICON-EU). Elenco dei comuni: dati ISTAT tramite Garda Informatica (licenza MIT). Frazioni e località: <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0) e Wikidata (CC0).
       Radar e bollettino di criticità: Dipartimento della Protezione Civile, licenza CC BY 4.0. Mappa di base del radar: © OpenStreetMap contributors, © CARTO.
       Onde: modello d'onda ECMWF (Open Data, CC BY 4.0). Comprensori sciistici: LiftRadar, dai bollettini dei comprensori; pericolo valanghe AINEVA ed Euregio.
       Centraline: MeteoNetwork (CC BY 4.0). Webcam: Windy.com.
@@ -1385,10 +1445,15 @@ function rankingPage(focus) {
   </article>`;
 }
 
-// ---------- tutti i comuni ----------
+// ---------- tutti i comuni e le località ----------
+/** Indirizzo di un elenco: con la sua versione si scarica una volta sola, finché non cambia (vedi sw.js). */
+function listURL(name) {
+  const v = C.index?.elenchi?.[name];
+  return `data/citta/${name}.json?${v ? `v=${v}` : `u=${encodeURIComponent(C.index?.aggiornato || "")}`}`;
+}
 async function loadComuni() {
   if (C.comuni) return C.comuni;
-  const raw = await getJSON(`data/citta/comuni.json?u=${encodeURIComponent((C.index && C.index.aggiornato) || "")}`);
+  const raw = await getJSON(listURL("comuni"));
   const F = Object.fromEntries(raw.campi.map((k, i) => [k, i]));
   C.comuni = raw.comuni.map((r) => {
     const [provincia, regione] = raw.province[r[F.sigla]] || ["", ""];
@@ -1397,6 +1462,39 @@ async function loadComuni() {
   });
   C.comuniById = new Map(C.comuni.map((c) => [c.id, c]));
   return C.comuni;
+}
+// come slug() in meteo/luoghi.py
+const slug = (s) => s.split("/")[0].normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/** Frazioni, località turistiche, quartieri e passi, per comune: { comune, r: riga dell'elenco }. */
+async function loadLocalita() {
+  if (C.loc) return C.loc;
+  if (!C.index?.elenchi?.localita) return [];  // dati di prima delle località
+  await loadComuni();
+  const raw = await getJSON(listURL("localita"));
+  C.locFile = raw.file;
+  C.locBy = raw.localita;
+  C.loc = [];
+  for (const [id, rows] of Object.entries(raw.localita)) {
+    const c = C.comuniById.get(id);
+    if (c) for (const r of rows) C.loc.push({ c, r });
+  }
+  return C.loc;
+}
+/** Una località come un comune: stessa forma, più il comune in cui si trova. L'identificativo è "comune/nome". */
+function locality({ c, r }) {
+  const [nome, dlat, dlon, alt, noto, file, mare, altro] = r;
+  return { id: `${c.id}/${slug(nome)}`, nome, altro: altro || null, sigla: c.sigla, provincia: c.provincia, regione: c.regione,
+    lat: Math.round((c.lat + dlat / 1000) * 1e4) / 1e4, lon: Math.round((c.lon + dlon / 1000) * 1e4) / 1e4, alt, noto,
+    file: C.locFile[file], mare: mare ?? null, comune: { id: c.id, nome: c.nome.split("/")[0] } };
+}
+/** Un luogo dall'identificativo: comune ("pinzolo") o località ("pinzolo/madonna-di-campiglio"). Null se non esiste. */
+async function findPlace(id) {
+  await loadComuni();
+  if (!id.includes("/")) return C.comuniById.get(id) || null;
+  await loadLocalita();
+  const [com, name] = id.split("/");
+  const r = (C.locBy?.[com] || []).find((x) => slug(x[0]) === name);
+  return r ? locality({ c: C.comuniById.get(com), r }) : null;
 }
 /** Adatta la previsione di una zona alla quota del comune (temperature) e ricalcola pioggia o neve. */
 function adapt(zone, c) {
@@ -1433,7 +1531,9 @@ function adapt(zone, c) {
   for (const snaps of Object.values(d.storia || {})) for (const s of snaps) { s[1] = sh(s[1]); s[2] = sh(s[2]); }
   if (c.mare == null) for (const g of d.giorni) { delete g.mare; for (const r of g.ore || []) r.length = Math.min(r.length, 9); }
   Object.assign(d, { mare_km: c.mare, id: c.id, nome: c.nome, altro: c.altro, sigla: c.sigla, provincia: c.provincia, regione: c.regione,
-    lat: c.lat, lon: c.lon, alt: c.alt, zona: { id: zone.id, comuni: zone.comuni, alt: zone.alt } });
+    lat: c.lat, lon: c.lon, alt: c.alt, comune: c.comune || null, zona: { id: zone.id, comuni: zone.comuni, alt: zone.alt } });
+  // molto più in alto del punto della previsione la neve al suolo dei modelli non vale
+  if (c.comune && zone.alt != null && c.alt != null && c.alt - zone.alt > 400) for (const g of d.giorni) if (g.neve) g.neve.suolo = null;
   return d;
 }
 
@@ -1509,9 +1609,8 @@ window.Citta = {
     try { await loadIndex(); } catch (e) { C.root.innerHTML = notReady(); return false; }
     let p = C.index.luoghi.find((x) => x.id === id), comune = null;
     if (!p) {
-      try { await loadComuni(); } catch (e) { C.root.innerHTML = notReady(); return true; }
-      comune = C.comuniById.get(id);
-      if (!comune) return false;
+      try { comune = await findPlace(id); } catch (e) { C.root.innerHTML = notReady(); return true; }
+      if (!comune) return id.includes("/") ? this.open(id.split("/")[0]) : false;  // località tolta dall'elenco: il suo comune
       p = comune;
     }
     const token = (C.loading = id + Date.now());
@@ -1519,7 +1618,7 @@ window.Citta = {
     const file = comune ? comune.file : `citta/${id}`;
     try {
       [data] = await Promise.all([getJSON(`data/${file}.json?u=${encodeURIComponent(C.index.aggiornato)}`), loadAlerts(), loadSki(), loadStations()]);
-      if (comune && file.startsWith("celle/")) data = adapt(data, comune);
+      if (comune && (comune.comune || file.startsWith("celle/"))) data = adapt(data, comune);
     } catch (e) { C.root.innerHTML = `<section class="home"><p class="note">Non riesco a caricare la previsione di ${esc(p.nome)}. Controlla la connessione e ricarica la pagina.</p></section>`; return true; }
     if (C.loading !== token) return true;
     if (!keepDay || !C.data || C.data.id !== id) C.day = 0;
@@ -1578,7 +1677,7 @@ window.Citta = {
     if (!id) return null;
     try { await loadIndex(); } catch (e) { return null; }
     let p = C.index.luoghi.find((x) => x.id === id);
-    if (!p) { try { await loadComuni(); p = C.comuniById.get(id); } catch (e) { return null; } }
+    if (!p) { try { p = await findPlace(id); } catch (e) { return null; } }
     return p ? { id: p.id, nome: p.nome.split("/")[0], lat: p.lat, lon: p.lon } : null;
   },
   icon, fan, favs,

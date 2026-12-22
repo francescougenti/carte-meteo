@@ -10,6 +10,7 @@ Legge i campioni sui luoghi salvati da ogni modello (data/campioni/*.npz) e scri
 Formato documentato in docs/formato-dati.md.
 """
 import datetime as dt
+import hashlib
 import json
 import math
 import os
@@ -912,11 +913,41 @@ def build(public, now=None, log=print):
             index.append(dict(id=p["id"], nome=p["name"], altro=p["alt_name"], sigla=p["sigla"],
                               provincia=p["provincia"], regione=p["regione"], lat=p["lat"], lon=p["lon"],
                               alt=p["alt"], giorni=brief))
+    lists = dict(comuni=write_comuni(public), localita=write_localita(public))
     write_json(os.path.join(public, "data", "citta", "indice.json"),
-               dict(formato=FORMAT, aggiornato=iso(now), corse=runs, crescita=[rnd(x, 2) for x in G], luoghi=index))
-    write_comuni(public)
-    log(f"La tua città: {len(index)} capoluoghi e {len(cells)} zone per {len(luoghi.all_places())} comuni")
+               dict(formato=FORMAT, aggiornato=iso(now), corse=runs, crescita=[rnd(x, 2) for x in G], elenchi=lists, luoghi=index))
+    log(f"La tua città: {len(index)} capoluoghi e {len(cells)} zone per {len(luoghi.all_places())} comuni "
+        f"e {len(luoghi.localities())} località")
     return dict(sources=sources, places=places, today=today)
+
+
+def write_list(public, name, data):
+    """Scrive un elenco e ne restituisce la versione: il sito lo riscarica solo quando cambia."""
+    path = os.path.join(public, "data", "citta", f"{name}.json")
+    write_json(path, data)
+    with open(path, "rb") as f:
+        return hashlib.sha1(f.read()).hexdigest()[:10]
+
+
+def write_localita(public):
+    """Frazioni e località per la ricerca, raggruppate per comune. Per occupare poco la posizione è la differenza dal centro
+    del comune in millesimi di grado e il file della previsione è un numero (posto nell'elenco `file`)."""
+    locs = luoghi.localities()
+    coast = mare.km_from_coast([p["lat"] for p in locs], [p["lon"] for p in locs])
+    files = luoghi.files_of_localities(coast, {p["id"] for p in mare.targets()})
+    names, groups = {}, {}
+    for p, km, (file, sea) in zip(locs, coast, files):
+        c = p["comune"]
+        # quanto è noto: 3 molto, 2 abbastanza, 1 centro abitato con almeno 200 abitanti, 0 gli altri
+        known = p["noto"] + 1 if p["noto"] else int(p["ab"] >= 200)
+        row = [p["name"], round((p["lat"] - c["lat"]) * 1000), round((p["lon"] - c["lon"]) * 1000), p["alt"], known,
+               names.setdefault(file, len(names)), round(float(km), 1) if sea else None, p["alt_name"]]
+        while row[-1] is None:
+            row.pop()
+        groups.setdefault(c["id"], []).append(row)
+    return write_list(public, "localita", dict(
+        formato=1, campi=["nome", "dlat", "dlon", "alt", "noto", "file", "mare", "altro"], file=list(names), localita=groups,
+        fonte="GeoNames (geonames.org), CC BY 4.0; Wikidata, CC0"))
 
 
 def write_comuni(public):
@@ -929,6 +960,6 @@ def write_comuni(public):
         prov.setdefault(p["sigla"], [p["provincia"], p["regione"]])
         rows.append([p["id"], p["name"], p["alt_name"] or "", p["sigla"], p["lat"], p["lon"], p["alt"], files[p["id"]],
                      near.get(p["id"])])
-    write_json(os.path.join(public, "data", "citta", "comuni.json"),
-               dict(formato=FORMAT, campi=["id", "nome", "altro", "sigla", "lat", "lon", "alt", "file", "mare"],
-                    province=dict(sorted(prov.items())), comuni=rows))
+    return write_list(public, "comuni", dict(
+        formato=FORMAT, campi=["id", "nome", "altro", "sigla", "lat", "lon", "alt", "file", "mare"],
+        province=dict(sorted(prov.items())), comuni=rows))

@@ -6,7 +6,11 @@
   la previsione si calcola una volta per zona, nel baricentro dei suoi comuni e alla loro quota mediana
   (data/celle/<id>.json); il sito la adatta poi all'altitudine di ogni comune.
 
-L'elenco completo dei comuni è in assets/luoghi/comuni.json (vedi tools/prepara_luoghi.py).
+- Frazioni, località turistiche, quartieri e passi usano la previsione del punto o della zona più vicini, adattata dal
+  sito alla loro altitudine.
+
+L'elenco completo dei comuni è in assets/luoghi/comuni.json (vedi tools/prepara_luoghi.py), quello delle località in
+assets/luoghi/localita.json (vedi tools/prepara_localita.py).
 """
 import functools
 import json
@@ -15,9 +19,12 @@ import re
 import statistics
 import unicodedata
 
+import numpy as np
+
 from . import config as C
 
 PATH = os.path.join(os.path.dirname(__file__), "..", "assets", "luoghi", "comuni.json")
+PATH_LOC = os.path.join(os.path.dirname(PATH), "localita.json")
 
 
 def slug(s):
@@ -102,6 +109,52 @@ def stations():
 def sample_points(with_stations=True):
     """Tutti i punti in cui si leggono i modelli: luoghi attivi, zone e (per i deterministici) stazioni."""
     return active() + cells() + (stations() if with_stations else [])
+
+
+@functools.lru_cache(maxsize=1)
+def localities():
+    """Frazioni e località: identificativo "<comune>/<nome>" (per esempio pinzolo/madonna-di-campiglio), posizione e comune."""
+    by_istat = {p["istat"]: p for p in all_places()}
+    with open(PATH_LOC, encoding="utf-8") as f:
+        data = json.load(f)
+    F = {k: i for i, k in enumerate(data["campi"])}
+    out = []
+    for r in data["localita"]:
+        c = by_istat.get(r[F["istat"]])
+        if c is None:  # comune soppresso dopo la preparazione dell'elenco
+            continue
+        alt = r[F["alt"]]
+        out.append(dict(id=f"{c['id']}/{slug(r[F['nome']])}", name=r[F["nome"]], alt_name=r[F["altro"]] or None, comune=c,
+                        lat=r[F["lat"]], lon=r[F["lon"]], alt=c["alt"] if alt is None else alt, ab=r[F["ab"]], noto=r[F["noto"]]))
+    return out
+
+
+SEA_KM = 5.0  # una frazione è "sul mare" entro 5 km dalla costa (per i comuni vale la distanza del loro centro)
+
+
+def files_of_localities(coast, sea_ids):
+    """Per ogni località il file della previsione più adatta: il punto o la zona più vicini, contando anche il dislivello
+    (100 metri valgono come 1 km). Chi è sul mare prende, se c'è entro 60 km, un punto con lo stato del mare.
+    `coast` è la distanza dalla costa in km di ogni località, `sea_ids` i punti con le onde."""
+    locs = localities()
+    pts = [(p, f"citta/{p['id']}") for p in active()] + [(c, f"celle/{c['id']}") for c in cells()]
+    la, lo = (np.radians([p[k] for p, _ in pts]) for k in ("lat", "lon"))
+    xyz = np.column_stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)])
+    alt = np.array([p["alt"] or 0 for p, _ in pts], float)
+    has_sea = np.array([p["id"] in sea_ids for p, _ in pts])
+    out = []
+    for k in range(0, len(locs), 4000):
+        part = locs[k:k + 4000]
+        a, b = (np.radians([p[x] for p in part]) for x in ("lat", "lon"))
+        dot = np.column_stack([np.cos(a) * np.cos(b), np.cos(a) * np.sin(b), np.sin(a)]) @ xyz.T
+        km = 6371.0 * np.arccos(np.clip(dot, -1, 1))
+        cost = km + np.abs(np.array([p["alt"] or 0 for p in part], float)[:, None] - alt[None, :]) / 100
+        near = np.asarray(coast[k:k + 4000]) <= SEA_KM
+        sea = np.where(has_sea[None, :] & (km <= 60), cost, np.inf)
+        use_sea = near & np.isfinite(sea.min(axis=1))
+        best = np.where(use_sea, sea.argmin(axis=1), cost.argmin(axis=1))
+        out += [(pts[int(i)][1], bool(s)) for i, s in zip(best, use_sea)]
+    return out
 
 
 def file_of():

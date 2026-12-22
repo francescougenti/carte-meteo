@@ -4,7 +4,7 @@
 
 Sito meteo che si aggiorna da solo a ogni nuova corsa dei modelli, con due anime:
 
-- **La tua città** (pagina iniziale), per tutti: la previsione di tutti i 7.894 comuni italiani per 10 giorni, ora per ora
+- **La tua città** (pagina iniziale), per tutti: la previsione di tutti i 7.894 comuni italiani e di oltre 52.000 frazioni e località (Madonna di Campiglio, Breuil-Cervinia, Porto Cervo...) per 10 giorni, ora per ora
   nei primi giorni, con quanto è sicura, quando conviene ricontrollarla e cosa è cambiato dall'ultima visita;
   in più il radar della pioggia e le allerte della Protezione Civile.
 - **Appassionati meteo**: cartografia in stile Meteociel, confronto tra modelli, ensemble e meteogrammi.
@@ -97,6 +97,8 @@ Tutto è in `meteo/config.py`:
 - `CHARTS`: carte, titoli, scale di colore e soglie (`levels`)
 - `CITIES`: le località dei meteogrammi (nome, latitudine, longitudine); hanno anche la previsione "La tua città"
 - In `meteo/citta.py`: pesi dei modelli (`WEIGHTS`), soglie di pioggia e di "deciso" (`RAIN_DAY`, `T_RANGE_OK`, `P_OK`)
+- Le frazioni e le località sono in `assets/luoghi/localita.json` (si rigenera con `tools/prepara_localita.py` e `tools/altitudini.py --localita`);
+  per aggiungere a mano un luogo che manca c'è l'elenco `EXTRA` in cima a `tools/prepara_localita.py`
 - L'elenco dei comuni è in `assets/luoghi/comuni.json` (si rigenera con `tools/prepara_luoghi.py` e `tools/altitudini.py`)
 - `ENS_PRODUCTS`, `SPAGHETTI_LEVELS`: i prodotti dell'ensemble e le isoipse degli spaghetti
 - In `meteo/sources.py` e `meteo/ensemble_sources.py`: `max_step` stabilisce fin dove arriva ogni modello, `regions` su quali aree si disegna
@@ -126,6 +128,7 @@ Per provare solo "La tua città", `tests/fake_campioni.py /tmp/pub` simula tre g
 
 ## Fonti e licenze
 
+- Frazioni e località: GeoNames (geonames.org), licenza CC BY 4.0, e Wikidata, CC0.
 - Elenco dei comuni: database dei comuni italiani di Garda Informatica, dati ISTAT, licenza MIT. Altitudini: AWS Terrain Tiles.
 - Osservazioni (verifica): bollettini METAR, NOAA Aviation Weather Center.
 
