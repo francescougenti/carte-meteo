@@ -1,0 +1,27 @@
+name: Prova di ICON-EU (solo sviluppo)
+on:
+  push:
+    branches: [sonda]
+permissions:
+  contents: write
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: |
+          echo "=== inizio"
+          PYTHONPATH=. python3 -u sonda/icon.py || true
+          echo "=== fine"
+      - name: Pubblica su anteprima
+        run: |
+          mkdir -p out && cp -r public/maps/icon-eu out/ 2>/dev/null; cp public/data/campioni/icon* out/ 2>/dev/null
+          cd out && git init -q && git checkout -q -b anteprima && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Prova ICON"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" anteprima

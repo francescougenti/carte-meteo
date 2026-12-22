@@ -433,7 +433,11 @@ class AIFS(ECMWF):
 
 
 class ICONEU:
-    """Modello tedesco ICON-EU (DWD), griglia regolare di 0.0625° (circa 7 km) sull'Europa."""
+    """Modello tedesco ICON-EU (DWD), circa 6,5 km sull'Europa.
+
+    Dal 1/12/2026 DWD pubblica solo la griglia originale a triangoli, nel nuovo schema di indirizzi
+    .../v1/m/<modello>/p/<CAMPO>/[lvt1/100/lv1/<Pa>/]r/<corsa>/s/PT<ore>H00M.grib2: grib.decode la riporta
+    sulla griglia regolare di 0.0625° (vedi triangoli.py)."""
     id = "icon-eu"
     kind = "det"
     label = "ICON-EU"
@@ -442,7 +446,8 @@ class ICONEU:
     credit = "Dati: Deutscher Wetterdienst (DWD) – ICON-EU"
     regions = ["italia", "europa_ovest"]
     max_step = 120
-    roots = [os.environ.get("METEO_ICON_ROOT") or "https://opendata.dwd.de/weather/nwp/icon-eu/grib"]
+    grid = 62  # numero della griglia ICON (chiave GRIB numberOfGridUsed)
+    roots = [os.environ.get("METEO_ICON_ROOT") or "https://opendata.dwd.de/weather/nwp/v1/m/icon-eu/p"]
     # campo -> (parametro DWD, livello in hPa o None)
     FIELDS = {
         "mslp": ("pmsl", None), "z500": ("fi", "500"), "z1000": ("fi", "1000"), "z250": ("fi", "250"),
@@ -459,11 +464,8 @@ class ICONEU:
         return list(range(0, self.max_step + 1, 6))
 
     def url(self, root, t, step, param, level):
-        stamp, h = t.strftime("%Y%m%d%H"), t.strftime("%H")
-        kind = "pressure-level" if level else "single-level"
-        lev = f"{level}_" if level else ""
-        return (f"{root}/{h}/{param}/icon-eu_europe_regular-lat-lon_{kind}_{stamp}_{step:03d}_"
-                f"{lev}{param.upper()}.grib2.bz2")
+        lev = f"lvt1/100/lv1/{int(level) * 100}/" if level else ""  # 100 = superfici di pressione, in Pa
+        return f"{root}/{param.upper()}/{lev}r/{t:%Y-%m-%dT%H}%3A00/s/PT{step:03d}H00M.grib2"
 
     def latest(self):
         for t in cycles_back():
@@ -475,10 +477,23 @@ class ICONEU:
         out = {k: (self.url(run.root, run.time, step, p, lev), None, 0) for k, (p, lev) in self.FIELDS.items()}
         if step == 0:
             out.pop("tmax6"), out.pop("tmin6")
-            stamp, h = run.time.strftime("%Y%m%d%H"), run.time.strftime("%H")
-            out["orog"] = (f"{run.root}/{h}/hsurf/icon-eu_europe_regular-lat-lon_time-invariant_{stamp}_HSURF.grib2.bz2",
-                           None, 0)
+            out["orog"] = (self.url(run.root, run.time, 0, "hsurf", None), None, 0)
+        self.use_grid(run)
         return out
+
+    def use_grid(self, run):
+        """Dice a triangoli.py dove trovare i centri dei triangoli di questa corsa (serve solo a chi decodifica)."""
+        from . import triangoli
+
+        def centres():
+            import eccodes
+            out = []
+            for p in ("clat", "clon"):
+                h = eccodes.codes_new_from_message(http_get(self.url(run.root, run.time, 0, p, None)))
+                out.append(eccodes.codes_get_values(h))
+                eccodes.codes_release(h)
+            return out
+        triangoli.register(self.grid, centres)
 
     def convert(self, key, a):
         if key == "mslp":
