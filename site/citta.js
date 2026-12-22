@@ -419,7 +419,7 @@ function measuresBox(data, today) {
 function stationsList(near) {
   return `<p class="ms-src">${near.length > 1 ? `Mediana di ${near.length} centraline` : "Centralina"}
     <a href="https://www.meteonetwork.it/" target="_blank" rel="noopener">MeteoNetwork</a>: ${near.map(({ s, d }) => `${esc(s.nome)} (${d < 1 ? "meno di 1 km" : num(d) + " km"})`).join(", ")}.
-    Controllate ogni ora: guasti, sensori bloccati e centraline sempre diverse dalle vicine non vengono usate.</p>`;
+    Controllate più volte l'ora: guasti, sensori bloccati e centraline sempre diverse dalle vicine non vengono usate.</p>`;
 }
 // simbolo della centralina: anemometro a coppette in cima al palo e capannina del termometro
 const STATION_PATH = `<path d="M12 6v14.5M8 20.5h8M5 6h14"/><circle class="f" cx="4.8" cy="6" r="2.3"/><circle class="f" cx="19.2" cy="6" r="2.3"/><rect class="f" x="8.3" y="10.3" width="7.4" height="5.8" rx="1.3"/>`;
@@ -445,7 +445,7 @@ function stationDetail(s, dist, from) {
     <p class="sd-where">${esc(where)}${when ? `${where ? ". " : ""}Misura delle ${esc(fClock.format(when))}` : ""}</p>
     <div class="sd-body"><b class="sd-t">${dec1(s.t)}°</b>
       <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>
-    <p class="sd-src">${ok ? `${esc(ok)} ` : ""}Rete di centraline MeteoNetwork, controllata ogni ora da Ventaglio.</p>
+    <p class="sd-src">${ok ? `${esc(ok)} ` : ""}Rete di centraline MeteoNetwork, controllata più volte l'ora da Ventaglio.</p>
   </div>`;
 }
 /** Le 4 centraline valide più vicine al comune (entro 15 km), da guardare una per una come le webcam. */
@@ -1312,7 +1312,7 @@ function infoPage(st) {
       temperatura e vento a 1.500 metri e i comprensori vicini. La pagina <a href="#neve">Neve e piste</a> dice quanti comprensori, impianti e chilometri di piste sono aperti
       e quanta neve c'è a valle e in quota, dai bollettini dei comprensori raccolti da LiftRadar due volte al giorno (per ora Alpi centrali e orientali e Valle d'Aosta).</p>
     <h2>Centraline</h2>
-    <p>Ventaglio legge ogni ora le centraline della rete amatoriale MeteoNetwork. Una centralina può guastarsi, stare al sole o vicino a un muro,
+    <p>Ventaglio legge più volte l'ora le centraline della rete amatoriale MeteoNetwork. Una centralina può guastarsi, stare al sole o vicino a un muro,
       avere il pluviometro intasato: per questo ogni misura passa dei controlli e chi non li supera non si usa. Si scartano i valori impossibili,
       le misure vecchie di più di 90 minuti, le temperature lontane più di 4° dalla mediana delle centraline vicine (riportate alla stessa quota),
       i salti improvvisi che le vicine non hanno, i sensori bloccati sullo stesso valore per 8 ore e le centraline che negli ultimi 3 giorni sono state
