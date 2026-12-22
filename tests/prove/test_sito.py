@@ -215,7 +215,8 @@ class Sito(unittest.TestCase):
         p.click('[data-a="modello"][data-v="ecmwf"]')
         p.wait_for_function("location.hash === '#carte/ecmwf/italia/t2m/30'")
         prima = p.inner_text(".c-letto")
-        box = p.locator("#cMappa svg").bounding_box()
+        p.wait_for_function("document.querySelector('.c-modelli [aria-pressed=true]').dataset.v === 'ecmwf' && document.querySelector('#cMira g')")
+        box = p.locator("#cMappa").bounding_box()  # il riquadro resta, il disegno si sostituisce
         p.mouse.click(box["x"] + 60, box["y"] + 60)
         self.assertRegex(p.inner_text(".c-letto"), r"\d+,\d N, \d+,\d E")
         self.assertNotEqual(prima, p.inner_text(".c-letto"))
