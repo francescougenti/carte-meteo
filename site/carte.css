@@ -37,7 +37,8 @@ body.lab{background:#0F2336}
 .c-area{position:absolute;right:10px;top:10px;display:flex;align-items:center;height:40px;border-radius:20px;background:#FFFFFF;color:#13283D;box-shadow:0 1px 6px rgba(8,28,58,.3)}
 .c-area select{appearance:none;-webkit-appearance:none;field-sizing:content;height:40px;padding:0 34px 0 16px;border:0;border-radius:20px;background:none;color:#13283D;color-scheme:light;font:700 14px var(--font);cursor:pointer}
 .c-area .ic{position:absolute;right:13px;pointer-events:none}
-.c-foto~.c-area{top:auto;bottom:10px}
+.c-mappa:has(.c-foto){padding-bottom:56px}
+.c-foto~.c-area{top:auto;right:20px;bottom:8px;box-shadow:none}
 .c-attesa,.c-guasto{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;background:var(--piano);color:var(--muto);text-align:center;font-weight:600}
 .c-guasto button{height:44px;padding:0 20px;border:1px solid #FFFFFF;border-radius:22px;background:none;font-size:15px;font-weight:700}
 .c-letto{display:flex;align-items:center;gap:18px;min-height:50px;padding:0 20px;background:var(--piano);font-size:13px;line-height:1.25;color:var(--muto)}

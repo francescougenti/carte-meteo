@@ -2,11 +2,11 @@
    - pagine, stili e script: subito dalla memoria, aggiornati in sottofondo
    - dati (data/): prima dalla rete, dalla memoria solo se la rete manca (gli elenchi dei luoghi una volta per versione)
    - carte dei modelli (maps/, sul sito o su Cloudflare): dalla memoria se già viste, al massimo le ultime 240 */
-const SHELL = "ventaglio-pagine-v21";
+const SHELL = "ventaglio-pagine-v22";
 const DATA = "ventaglio-dati-v1";
 const MAPS = "ventaglio-carte-v1";
 // gli script hanno la versione nell'indirizzo (?v=): una pagina nuova non può mai prendere uno script vecchio
-const V = "?v=21";
+const V = "?v=22";
 const SHELL_FILES = ["./", ...["citta.js", "ventaglio.js", "condividi.js", "radar.js", "carte.js", "app.js", "citta.css", "carte.css", "stile.css"].map((f) => f + V),
   "geo/italia.json", "geo/europa.json", "geo/carte.json", "logo-chiaro.svg", "logo-scuro.svg", "icona.svg", "vendor/archivo/archivo-latin.woff2", "manifest.webmanifest"];
 
