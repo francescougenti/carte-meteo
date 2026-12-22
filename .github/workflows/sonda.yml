@@ -7,10 +7,22 @@ permissions:
 jobs:
   prova:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: public
+          key: carte-solo-lettura-${{ github.run_id }}
+          restore-keys: carte-
       - run: |
+          sudo apt-get update -qq >/dev/null 2>&1; sudo apt-get install -y -qq webp pngquant >/dev/null 2>&1 || true
+          pip install -q pillow numpy >/dev/null 2>&1
           echo "=== inizio"
-          python3 -u sonda/audit.py || true
+          python3 -u sonda/spazio.py || true
           echo "=== fine"
+      - run: |
+          if [ -d campioni ]; then
+            git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git checkout -q --orphan anteprima-spazio; git rm -rfq --cached . ; git add -f campioni; git commit -q -m "Campioni di carte (solo sviluppo)"; git push -qf origin anteprima-spazio
+          fi
