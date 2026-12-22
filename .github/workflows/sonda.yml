@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: |
-          npm i -g lighthouse >/dev/null 2>&1
+          true
           echo "=== inizio"
-          python3 -u sonda/dalvivo.py || true
+          python3 -u sonda/dati_stile.py || true
           echo "=== fine"
