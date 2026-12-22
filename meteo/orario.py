@@ -9,13 +9,14 @@ senza disegnare carte:
     GFS       ogni 3 ore fino a +120 h
 
 Risultato: data/campioni/<modello>-orario.npz, con lo stesso formato degli altri campioni.
+Con gli stessi dati si preparano le carte della pioggia dei giorni (pioggia.py).
 """
 import datetime as dt
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from . import grib, points
+from . import grib, pioggia, points
 from .sources import download
 
 KEYS = ("t2m", "tp_total", "tcc", "u10", "v10")
@@ -59,6 +60,7 @@ def write(public, model, run, places, log=print):
     ids = [p["id"] for p in places]
     series = {k: np.full((len(places), len(steps)), np.nan, np.float32) for k in KEYS}
     sampler, done, failed = None, 0, 0
+    mappa = pioggia.Cumulate() if model.id in ("icon-eu", "ecmwf") else None  # le carte della pioggia dei giorni
     col = {h: j for j, h in enumerate(steps)}
     with ThreadPoolExecutor(6) as ex:
         for i in range(0, len(steps), 12):  # a gruppi, per non tenere in memoria troppe griglie
@@ -71,6 +73,8 @@ def write(public, model, run, places, log=print):
                 for k, a in arrays.items():
                     if k in series:
                         series[k][:, col[h]] = sampler(a)
+                if mappa is not None and "tp_total" in arrays:
+                    mappa.aggiungi(h, lats, lons, arrays["tp_total"])
                 done += 1
     if sampler is None:
         log(f"    ! ora per ora {model.id}: nessuna scadenza scaricata")
@@ -80,3 +84,8 @@ def write(public, model, run, places, log=print):
     valids = [(run.time + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ") for h in steps]
     points.write_samples(public, f"{model.id}-orario", run.iso, ids, steps, valids, series)
     log(f"    ora per ora {model.id}: {done} scadenze ({failed} mancanti) in {(dt.datetime.now() - t0).seconds} s")
+    if mappa is not None:
+        try:  # un di più: senza, nel dettaglio del giorno manca solo la carta
+            mappa.scrivi(public, model.id, run, log=log)
+        except Exception as e:
+            log(f"::warning::Carte della pioggia {model.id} non aggiornate: {e}")
