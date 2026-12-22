@@ -294,7 +294,7 @@ class Ctx:
         placed = []
         for mask, col, letter in (((Pf == mn) & (Pf < 1013) & (avg - Pf > 1.0), "#c8102e", "B"),
                                   ((Pf == mx) & (Pf > 1017) & (Pf - avg > 1.0), "#0b4ea2", "A")):
-            jj, ii = np.nonzero(mask)
+            jj, ii = np.nonzero(mask & good)  # niente lettere dove il modello non arriva
             order = np.argsort(Pf[jj, ii]) if letter == "B" else np.argsort(-Pf[jj, ii])
             for k in order[:40]:
                 x, y = self.cv.xs[ii[k]], self.cv.ys[jj[k]]
