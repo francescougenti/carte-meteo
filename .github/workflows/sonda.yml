@@ -15,11 +15,24 @@ jobs:
           path: public
           key: carte-solo-lettura-${{ github.run_id }}
           restore-keys: carte-
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
       - run: |
-          sudo apt-get update -qq >/dev/null 2>&1; sudo apt-get install -y -qq webp pngquant >/dev/null 2>&1 || true
-          pip install -q pillow numpy >/dev/null 2>&1
+          pip install -q -r requirements.txt >/dev/null 2>&1
           echo "=== inizio"
-          python3 -u sonda/spazio.py || true
+          node -v; npx --yes wrangler@4 --version
+          rm -rf campioni; mkdir -p campioni/maps/icon-eu/italia campioni/maps/aifs/europa campioni/maps/ecmwf-ens/europa
+          cp -r public/data campioni/data; rm -rf campioni/data/campioni
+          cp -r public/maps/icon-eu/italia/{t2m,mslp,prec6} campioni/maps/icon-eu/italia/
+          cp -r public/maps/aifs/europa/{mslp,t850} campioni/maps/aifs/europa/
+          cp -r public/maps/ecmwf-ens/europa/media campioni/maps/ecmwf-ens/europa/
+          du -sh campioni
+          echo "--- senza segreti"; python -m meteo.pubblica --public public; echo "esito $?"
+          echo "--- con un codice sbagliato"
+          CLOUDFLARE_API_TOKEN=prova-non-valida CLOUDFLARE_ACCOUNT_ID=0123456789abcdef0123456789abcdef METEO_SITE_URL=https://francescougenti.github.io/carte-meteo python -m meteo.pubblica --public public; echo "esito $?"
+          find public/maps -type f | wc -l; ls carte
+          python3 -c "import json;print('base', json.load(open('public/data/manifest.json')).get('maps_base'))"
           echo "=== fine"
       - run: |
           if [ -d campioni ]; then
