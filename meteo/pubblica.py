@@ -24,10 +24,12 @@ import urllib.request
 from .sources import log
 
 PROGETTO = "ventaglio-carte"
-WRANGLER = "wrangler@4"
+WRANGLER = "wrangler@4.176.2"  # versione fissa: è il programma che riceve la chiave
 MAX_FILE = 20000        # piano gratuito di Cloudflare Pages
 MAX_MB = 25
 INDIRIZZO = re.compile(r"https://[0-9a-f]{6,12}\.[a-z0-9-]+\.pages\.dev")
+COLORI = re.compile(r"\x1b\[[0-9;]*m")
+CHIAVE = re.compile(r"authentication (failed|error)|code: (9106|9109|10000|10001|6003)\b|invalid api token", re.I)
 
 HEADERS = """/maps/*
   Access-Control-Allow-Origin: *
@@ -98,7 +100,7 @@ def wrangler(env, *args, timeout=2400):
     cmd = os.environ.get("VENTAGLIO_WRANGLER", f"npx --yes {WRANGLER}").split()
     p = subprocess.run([*cmd, *args], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True, timeout=timeout)
-    return p.returncode, p.stdout
+    return p.returncode, COLORI.sub("", p.stdout)
 
 
 def campioni(maps):
@@ -141,7 +143,6 @@ def carica(cartella, token):
     env = {**os.environ, "CLOUDFLARE_API_TOKEN": token, "CLOUDFLARE_ACCOUNT_ID": account(token),
            "CI": "1", "WRANGLER_SEND_METRICS": "false", "NO_COLOR": "1"}
     destinazione = ("pages", "deploy", cartella, "--project-name", PROGETTO, "--branch", "main", "--commit-dirty=true")
-    motivo = ""
     for k in range(3):
         t0 = time.time()
         code, out = wrangler(env, *destinazione)
@@ -149,8 +150,10 @@ def carica(cartella, token):
         if code == 0 and trovati:
             log(f"Caricate in {time.time() - t0:.0f} s: {trovati[-1]}")
             return trovati[-1] + "/"
-        motivo = out.strip()[-1500:]
-        log(f"Caricamento non riuscito (tentativo {k + 1}):\n{motivo}")
+        log(f"Caricamento non riuscito (tentativo {k + 1}):\n{out.strip()[-1500:]}")
+        if CHIAVE.search(out):  # inutile riprovare: va corretto il segreto
+            raise RuntimeError("Cloudflare rifiuta la chiave: controllare CLOUDFLARE_API_TOKEN "
+                               "(permesso Cloudflare Pages: Edit) e CLOUDFLARE_ACCOUNT_ID")
         if k == 0:  # la prima volta il progetto non esiste ancora
             _, out = wrangler(env, "pages", "project", "create", PROGETTO, "--production-branch", "main", timeout=300)
             log(out.strip()[-600:])
