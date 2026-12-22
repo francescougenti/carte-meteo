@@ -18,6 +18,8 @@ print("carte controllate",n,"non buone",bad,"tempo mediano %.2f s"%st.median(T) 
 try: print("carte ancora su GitHub?",g(U+"maps/gfs/italia/t2m/024.webp").status)
 except Exception as e: print("carte ancora su GitHub?",e)
 s=json.load(g(U+"data/stato.json?t=%d"%time.time())); print("stato",s["aggiornato"],{f["id"]:f["ultimo"] for f in s["fonti"]})
+i=json.load(g(U+"data/citta/indice.json?t=%d"%time.time())); print("elenchi",i["elenchi"], "aggiornato",i["aggiornato"])
+c=json.load(g(U+"data/verifica/classifica.json?t=%d"%time.time())); print("classifica 1 g",{k:(v["giorni"],v["errore"],v["errore_max"],v["errore_min"]) for k,v in c["italia"]["1"].items()})
 for p in("sw.js","vendor/archivo/archivo-latin.woff2"): x=g(U+p); print(p,x.status,len(x.read()))
 for u in("","#citta/ostuni","#citta/pinzolo/madonna-di-campiglio","#radar","#neve","#carte/gfs/italia/z500/24","#ia-contro-fisica","#come-funziona"):
     R=[]
