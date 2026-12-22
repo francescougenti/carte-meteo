@@ -1,7 +1,14 @@
 """Una copia dei dati veri del sito, per provare lo stile nuovo in locale."""
 import json, os, urllib.request, re
 B = "https://francescougenti.github.io/carte-meteo/"; OUT = "sonda/dati/vivo/"
+import time
 def get(u):
+    for k in range(4):
+        try: return get1(u)
+        except Exception as e:
+            if k == 3: raise
+            time.sleep(4)
+def get1(u):
     with urllib.request.urlopen(urllib.request.Request(B+u, headers={"User-Agent": "ventaglio-prove/1.0"}), timeout=90) as r: return r.read()
 def tieni(u):
     try: d = get(u)
