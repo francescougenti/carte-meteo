@@ -118,6 +118,14 @@ class Sito(unittest.TestCase):
         for word in ("Madonna di Campiglio", "Neve al suolo", "Neve in cima", "107 cm", "17 su 21"):
             self.assertIn(word, t)
 
+    def test_link_di_un_paese_e_leggero(self):
+        """Aprire un comune o una frazione non deve scaricare gli elenchi interi, che servono solo alla ricerca."""
+        for h, name in (("#citta/pinzolo/madonna-di-campiglio", "Madonna di Campiglio"), ("#citta/ponte-di-legno", "Ponte di Legno")):
+            p = self.page(h)
+            self.assertIn(name, p.inner_text("#cityview h1"))
+            got = p.evaluate("performance.getEntriesByType('resource').map((e) => e.name)")
+            self.assertFalse([u for u in got if "comuni.json" in u or "localita.json" in u])
+
     def test_windy_non_si_apre(self):
         """Richiesta di Francesco: dal sito non si finisce mai su windy.com."""
         for h in ("#citta/ostuni", "#come-funziona", "#radar"):

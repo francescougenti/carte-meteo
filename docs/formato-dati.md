@@ -37,6 +37,12 @@ Tutti i 7.894 comuni, per la ricerca e "Vicino a me":
 `file` è `citta/<id>` o `celle/<id>`.
 
 
+## `data/citta/diretti/<n>.json`
+
+Gli stessi comuni e località divisi in 64 parti, per aprire il link di un paese senza scaricare gli elenchi interi: `comuni` (righe di
+`comuni.json` più provincia e regione) e `localita` (righe di `localita.json` con il nome del file). La parte `n` si calcola
+dall'identificativo del comune (`direct_part` in `meteo/citta.py`).
+
 ## `data/citta/localita.json`
 
 Oltre 52.000 frazioni, località di mare e di montagna, quartieri e passi, raggruppati per comune (`meteo/citta.py`, `write_localita`):

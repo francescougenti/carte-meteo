@@ -914,6 +914,7 @@ def build(public, now=None, log=print):
                               provincia=p["provincia"], regione=p["regione"], lat=p["lat"], lon=p["lon"],
                               alt=p["alt"], giorni=brief))
     lists = dict(comuni=write_comuni(public), localita=write_localita(public))
+    lists["diretti"] = write_direct(public)
     write_json(os.path.join(public, "data", "citta", "indice.json"),
                dict(formato=FORMAT, aggiornato=iso(now), corse=runs, crescita=[rnd(x, 2) for x in G], elenchi=lists, luoghi=index))
     log(f"La tua città: {len(index)} capoluoghi e {len(cells)} zone per {len(luoghi.all_places())} comuni "
@@ -948,6 +949,33 @@ def write_localita(public):
     return write_list(public, "localita", dict(
         formato=1, campi=["nome", "dlat", "dlon", "alt", "noto", "file", "mare", "altro"], file=list(names), localita=groups,
         fonte="GeoNames (geonames.org), CC BY 4.0; Wikidata, CC0"))
+
+
+DIRECT = 64  # in quante parti si dividono gli elenchi per aprire subito una pagina
+
+
+def direct_part(cid):
+    """In quale parte sta un comune: lo stesso conto lo fa il sito (directPart in citta.js)."""
+    h = 0
+    for ch in cid:
+        h = (h * 31 + ord(ch)) % DIRECT
+    return h
+
+
+def write_direct(public):
+    """Comuni e località divisi in piccoli file: chi apre il link di un paese scarica pochi kB invece degli elenchi interi,
+    che servono solo alla ricerca. Le righe sono quelle di comuni.json (più provincia e regione) e di localita.json (con il
+    nome del file al posto del numero)."""
+    base = os.path.join(public, "data", "citta")
+    com, loc = read_json(os.path.join(base, "comuni.json")), read_json(os.path.join(base, "localita.json"))
+    parts = [dict(comuni=[], localita={}) for _ in range(DIRECT)]
+    sig = com["campi"].index("sigla")
+    for row in com["comuni"]:
+        parts[direct_part(row[0])]["comuni"].append(row + com["province"].get(row[sig], ["", ""]))
+    for cid, rows in loc["localita"].items():
+        parts[direct_part(cid)]["localita"][cid] = [r[:5] + [loc["file"][r[5]]] + r[6:] for r in rows]
+    os.makedirs(os.path.join(base, "diretti"), exist_ok=True)
+    return hashlib.sha1("".join(write_list(public, f"diretti/{k}", dict(formato=1, **p)) for k, p in enumerate(parts)).encode()).hexdigest()[:10]
 
 
 def write_comuni(public):

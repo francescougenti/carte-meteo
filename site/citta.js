@@ -1475,15 +1475,13 @@ function listURL(name) {
   const v = C.index?.elenchi?.[name];
   return `data/citta/${name}.json?${v ? `v=${v}` : `u=${encodeURIComponent(C.index?.aggiornato || "")}`}`;
 }
+const comune = (r, F, [provincia, regione]) => ({ id: r[F.id], nome: r[F.nome], altro: r[F.altro] || null, sigla: r[F.sigla], provincia, regione,
+  lat: r[F.lat], lon: r[F.lon], alt: r[F.alt], file: r[F.file], mare: F.mare == null ? null : r[F.mare] });
 async function loadComuni() {
   if (C.comuni) return C.comuni;
   const raw = await getJSON(listURL("comuni"));
   const F = Object.fromEntries(raw.campi.map((k, i) => [k, i]));
-  C.comuni = raw.comuni.map((r) => {
-    const [provincia, regione] = raw.province[r[F.sigla]] || ["", ""];
-    return { id: r[F.id], nome: r[F.nome], altro: r[F.altro] || null, sigla: r[F.sigla], provincia, regione,
-      lat: r[F.lat], lon: r[F.lon], alt: r[F.alt], file: r[F.file], mare: F.mare == null ? null : r[F.mare] };
-  });
+  C.comuni = raw.comuni.map((r) => comune(r, F, raw.province[r[F.sigla]] || ["", ""]));
   C.comuniById = new Map(C.comuni.map((c) => [c.id, c]));
   return C.comuni;
 }
@@ -1509,16 +1507,32 @@ function locality({ c, r }) {
   const [nome, dlat, dlon, alt, noto, file, mare, altro] = r;
   return { id: `${c.id}/${slug(nome)}`, nome, altro: altro || null, sigla: c.sigla, provincia: c.provincia, regione: c.regione,
     lat: Math.round((c.lat + dlat / 1000) * 1e4) / 1e4, lon: Math.round((c.lon + dlon / 1000) * 1e4) / 1e4, alt, noto,
-    file: C.locFile[file], mare: mare ?? null, comune: { id: c.id, nome: c.nome.split("/")[0] } };
+    file: typeof file === "string" ? file : C.locFile[file], mare: mare ?? null, comune: { id: c.id, nome: c.nome.split("/")[0] } };
 }
 /** Un luogo dall'identificativo: comune ("pinzolo") o località ("pinzolo/madonna-di-campiglio"). Null se non esiste. */
 async function findPlace(id) {
+  if (!C.comuni && C.index?.elenchi?.diretti) {
+    try { return await findDirect(id); } catch (e) { /* si passa dagli elenchi interi */ }
+  }
   await loadComuni();
   if (!id.includes("/")) return C.comuniById.get(id) || null;
   await loadLocalita();
   const [com, name] = id.split("/");
   const r = (C.locBy?.[com] || []).find((x) => slug(x[0]) === name);
   return r ? locality({ c: C.comuniById.get(com), r }) : null;
+}
+const DIRECT_F = { id: 0, nome: 1, altro: 2, sigla: 3, lat: 4, lon: 5, alt: 6, file: 7, mare: 8 };
+const directPart = (id) => [...id].reduce((h, ch) => (h * 31 + ch.codePointAt(0)) % 64, 0);  // come direct_part() in meteo/citta.py
+/** Come findPlace, ma scarica solo la piccola parte di elenco che contiene quel comune e le sue località. */
+async function findDirect(id) {
+  const [com, name] = id.split("/");
+  const part = await getJSON(`data/citta/diretti/${directPart(com)}.json?v=${C.index.elenchi.diretti}`);
+  const row = part.comuni.find((r) => r[0] === com);
+  if (!row) return null;
+  const c = comune(row, DIRECT_F, row.slice(9));
+  if (!name) return c;
+  const r = (part.localita[com] || []).find((x) => slug(x[0]) === name);
+  return r ? locality({ c, r }) : null;
 }
 /** Adatta la previsione di una zona alla quota del comune (temperature) e ricalcola pioggia o neve. */
 function adapt(zone, c) {
