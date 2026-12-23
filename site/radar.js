@@ -49,13 +49,16 @@ async function latest() {
 const linguette = (vista, place) => `<nav class="linguette" aria-label="Che cosa vedere">${[["radar", "Pioggia"], ["centraline", "Centraline"]].map(([v, t]) =>
   `<a href="#${v}${place ? "/" + esc(place.id) : ""}"${v === vista ? ' aria-current="true"' : ""}>${t}</a>`).join("")}</nav>`;
 const MIRA = '<svg class="ic" width="26" height="26" viewBox="0 0 26 26" stroke-width="2.400" aria-hidden="true"><path d="M13 6.500a6.500 6.500 0 1 0 0 13a6.500 6.500 0 0 0 0-13zM13 2v4.500M13 19.500V24M2 13h4.500M19.500 13H24"/></svg>';
-// i colori della rete radar, dalla pioggia forte a quella debole
-const SCALA = ["#C800C8", "#FA0000", "#FAB400", "#FAF000", "#00FA00", "#00FAF8"];
+// i colori della rete radar, dalla pioggia forte a quella debole (l'azzurro è un po' più scuro, vedi VELO)
+const SCALA = ["#C800C8", "#FA0000", "#FAB400", "#FAF000", "#00FA00", "#00B0F8"];
+/** Le immagini ufficiali coprono con un velo grigio tutta la zona vista dal radar, e la pioggia debole sembra un buco nel velo:
+    il filtro toglie il nero e lascia i colori della pioggia. */
+const VELO = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="rVelo" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 -.3 0 0  0 0 1 0 0  .35 .35 .1 1.5 -.33"/></filter></svg>`;
 function page(place, vista) {
   const pioggia = vista === "radar";
   return `<section class="pag-radar">
     <h1 class="nascosto">${pioggia ? "Radar della pioggia" : "Centraline meteo"}</h1>
-    <div class="r-map" id="rMap" role="region" aria-label="${pioggia ? "Mappa con la pioggia vista dal radar" : "Mappa delle centraline"}"></div>
+    ${pioggia ? VELO : ""}<div class="r-map" id="rMap" role="region" aria-label="${pioggia ? "Mappa con la pioggia vista dal radar" : "Mappa delle centraline"}"></div>
     <p class="r-msg" id="rMsg" hidden></p>
     ${pioggia ? `<div class="r-leg" aria-label="Colori: dalla pioggia forte alla debole"><span>forte</span><svg width="18" height="90" viewBox="0 0 18 90" aria-hidden="true">${SCALA.map((c, i) => `<path d="M${i % 2 ? 3 : 0} ${i * 15}H${i % 2 ? 15 : 18}L${i % 2 ? 18 : 15} ${i * 15 + 15}H${i % 2 ? 0 : 3}z" fill="${c}"/>`).join("")}</svg><span>debole</span></div>` : ""}
     <div class="r-pan"><div class="r-sopra"><button type="button" class="r-tasto" id="rQui" aria-label="${place ? `Vai a ${esc(place.nome)}` : "Tutta Italia"}">${MIRA}</button></div><div class="colonna">${linguette(vista, place)}

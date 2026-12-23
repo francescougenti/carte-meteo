@@ -169,6 +169,7 @@ body.lab{background:#0F2336}
   .c-letto{margin-top:10px;border-radius:8px}
   .c-tempo{padding-top:14px}
   .c-giorni,.c-ore,.c-legenda{padding-left:0;padding-right:0}
+  .c-giorni button{flex:1 1 0;min-width:0}
   .c-legenda{padding-top:14px}
 }
 @media (max-width:374px){.c-schede button{font-size:14px}.c-dove .c-seg{flex-basis:150px}.c-seg button{font-size:13px}}

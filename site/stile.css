@@ -378,6 +378,7 @@ body.chiaro #menu{box-shadow:0 -1px 0 var(--rule)}
 .leaflet-container{font:500 13px/1.35 var(--font)!important;background:var(--mappa)!important}
 .leaflet-control-attribution{font-size:11px!important;background:var(--overlay)!important;color:var(--muted)!important}
 .leaflet-control-attribution a{color:var(--alta)!important}
+.leaflet-radar-pane img{filter:url(#rVelo)}
 .leaflet-control-zoom{display:none}
 @media (pointer:fine){.leaflet-control-zoom{display:block}}
 .leaflet-control-zoom{border:0!important;border-radius:22px!important;overflow:hidden;box-shadow:0 1px 6px rgba(8,28,58,.3)!important}

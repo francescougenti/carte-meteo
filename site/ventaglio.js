@@ -200,7 +200,7 @@ function pieghe(L, k, passo, big) {
     fo += `<g transform="${giro(a0 + i * passo)}"><path d="M${f1(195 - r * s)} ${f1(214 - r * c)}L${f1(195 - rl * s)} ${f1(214 - rl * c)}L${f1(195 + rr * s)} ${f1(214 - rr * c)}L${f1(195 + r * s)} ${f1(214 - r * c)}z" fill="${on ? "#FFFFFF" : i % 2 ? "#E6EFF8" : "#C6DAEE"}"/>
       <text x="195" y="${yo}" text-anchor="middle" font-size="15" font-weight="600" fill="#2B4258">${x.h}</text>
       <g transform="translate(195 ${(yo + 215 - r - 9 - (big ? 16 : 13)) / 2}) scale(${big ? 1.25 : on ? 1.1 : 0.98})">${simbolo(x.p)}</g>
-      <text x="195" y="${214 - r - 9}" text-anchor="middle" font-size="${x.v.length > 4 ? 16 : big ? 22 : 18}" font-weight="700" fill="${INK}">${x.v}</text></g>`;
+      <text x="195" y="${214 - r - 9}" text-anchor="middle" font-size="${x.v.length > 4 ? 16 : big ? 22 : n > 7 ? 17 : 18}" font-weight="700" fill="${INK}">${x.v}</text></g>`;
   });
   return `${st}${fo}<circle cx="195" cy="214" r="13" fill="${ROSSO}"/>`;
 }
