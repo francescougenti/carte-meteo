@@ -32,7 +32,7 @@ with sync_playwright() as pw:
         if not vero: c.route("**/*", lambda r: r.continue_() if r.request.url.startswith((U, "data:", "blob:")) else r.abort())
         for a in PAG.split():
             p = c.new_page(); qui = f"{a} [{nome}]"
-            p.on("pageerror", lambda e: nota("ERRORE", str(e)[:200], "", qui)); p.on("console", lambda m: m.type in ("error", "warning") and "ERR_FAILED" not in m.text and nota("ERRORE", "console " + m.text[:180], "", qui))
+            p.on("pageerror", lambda e: nota("ERRORE", str(e)[:200], "", qui)); p.on("console", lambda m: m.type in ("error", "warning") and "ERR_FAILED" not in m.text and "blocked by Playwright" not in m.text and nota("ERRORE", "console " + m.text[:180], "", qui))
             p.on("response", lambda r: r.status >= 400 and nota("RETE", f"{r.status} {re.sub(r'[?].*', '', r.url)[-90:]}", "", qui)); 
             if vero: p.on("requestfailed", lambda r: "ERR_ABORTED" not in (r.failure or "") and nota("RETE", f"{r.failure} {r.url[:100]}", "", qui))
             try: p.goto(U + a, timeout=45000); p.wait_for_function("!document.body.classList.contains('attesa')", timeout=20000); p.wait_for_timeout(2200 if vero else 1100)

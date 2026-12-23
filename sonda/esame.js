@@ -11,7 +11,8 @@
     const sr = st.clipPath === "inset(50%)" || [...function* () { for (let p = e; p; p = p.parentElement) yield p; }()].some((p) => getComputedStyle(p).clipPath === "inset(50%)"); if (sr) continue;
     const alto = svg ? R[0].height / 1.2 : fs; if (alto < 11.5) out.push(["PICCOLO", nome(e), alto.toFixed(1) + "px " + n.data.trim().slice(0, 40)]);
     for (const q of R) { if ((q.left < -1 || q.right > W + 1) && !inScorr(e) && !svg) out.push(["FUORI", nome(e), `${q.left | 0}..${q.right | 0} ` + n.data.trim().slice(0, 40)]); }
-    testi.push({ e, t: n.data.trim(), R, svg: !!svg, col: svg ? st.fill : st.color, fs: alto, fw: +st.fontWeight, op: (() => { let o = 1; for (let p = e; p; p = p.parentElement) o *= +getComputedStyle(p).opacity; return o; })() });
+    const nav = document.querySelector('#menu')?.getBoundingClientRect(), coperto = nav && !e.closest('#menu') && getComputedStyle(document.querySelector('#menu')).position === 'fixed' && R[0].bottom > nav.top && R[0].top < nav.bottom;
+    if (!coperto) testi.push({ e, t: n.data.trim(), R, svg: !!svg, col: svg ? st.fill : st.color, fs: alto, fw: +st.fontWeight, op: (() => { let o = 1; for (let p = e; p; p = p.parentElement) o *= +getComputedStyle(p).opacity; return o; })() });
   }
   for (const e of document.querySelectorAll("body *")) {
     if (!vis(e) || e.ownerSVGElement) continue; const s = getComputedStyle(e);
