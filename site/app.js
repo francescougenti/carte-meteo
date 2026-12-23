@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const LUOGO = ["citta", "giorni", "giorno", "dati", "allerta", "nevequi", "condividi"];
 const VOCE = { giorni: "giorni", giorno: "giorni", radar: "radar", centraline: "radar", luoghi: "luoghi", nevequi: "luoghi", neve: "luoghi", info: "luoghi", ia: "luoghi" };
 const CHIARE = ["giorni", "giorno", "dati", "luoghi", "info", "ia", "neve", "nevequi", "allerta"];
-const S = { m: null, view: "citta", cityId: null, giorno: null, station: null, parti: [] };
+const S = { m: null, view: "citta", cityId: null, giorno: null, station: null, voce: null, parti: [] };
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 
 // ---------- elenco delle corse ----------
@@ -36,6 +36,7 @@ function update() {
   $("menu").innerHTML = Ventaglio.menu(carte ? "carte" : VOCE[S.view] || "citta", S.cityId || Citta.remembered());
   document.body.classList.toggle("chiaro", CHIARE.includes(S.view));
   document.body.classList.toggle("lab", carte);
+  document.body.classList.toggle("senza-menu", S.view === "condividi");  // si esce con la crocetta: lì serve tutto lo schermo
   document.body.classList.toggle("con-piede", ["luoghi", "info", "ia", "neve", "carte"].includes(S.view));
   colore(carte ? "#0F2336" : ["giorni", "nevequi"].includes(S.view) ? "#1767C0" : S.view === "condividi" ? "#13283D" : null);
   $("vista").hidden = carte;
@@ -58,7 +59,7 @@ async function showCity() {
   if (view === "radar" || view === "centraline") {
     const p = await Citta.place(S.cityId);
     if (S.view === view) await Radar.open(box, p, view);
-  } else if (view === "info") await Citta.info();
+  } else if (view === "info") await Citta.info(S.voce);
   else if (view === "neve") await Citta.ski();
   else if (view === "ia") await Citta.ranking(S.station);
   else if (view === "luoghi") {
@@ -85,7 +86,7 @@ async function luogo(view, box) {
 // ---------- indirizzo condivisibile ----------
 function writeHash() {
   const id = S.cityId ? "/" + S.cityId : "";
-  const h = { info: "#come-funziona", neve: "#neve", nevequi: "#neve" + id, luoghi: "#luoghi", ia: `#ia-contro-fisica${S.station ? "/" + S.station : ""}`,
+  const h = { info: `#come-funziona${S.voce ? "/" + S.voce : ""}`, neve: "#neve", nevequi: "#neve" + id, luoghi: "#luoghi", ia: `#ia-contro-fisica${S.station ? "/" + S.station : ""}`,
     giorno: `#giorno/${S.giorno}${id}`, condividi: `#condividi${S.giorno ? "/" + S.giorno : ""}${id}` }[S.view] || `#${S.view}${id}`;
   if (location.hash !== h) history.replaceState(null, "", h);
 }
@@ -100,7 +101,7 @@ function readHash() {
   if (v === "neve") { S.view = place ? "nevequi" : "neve"; if (place) S.cityId = place; return; }
   if (LUOGO.includes(v) && v !== "nevequi") { S.view = v; S.cityId = place || ultimo(); return; }
   if (v === "luoghi") { S.view = "luoghi"; return; }
-  if (v === "come-funziona") { S.view = "info"; return; }
+  if (v === "come-funziona") { S.view = "info"; S.voce = parts[1] || null; return; }
   if (v === "radar" || v === "centraline") { S.view = v; S.cityId = place || S.cityId || ultimo(); return; }
   if (v === "ia-contro-fisica") { S.view = "ia"; S.station = parts[1] || null; return; }
   if (Carte.vive.includes(v) || (S.m && S.m.models[v]) || ["gfs", "ecmwf"].includes(v)) { S.view = "carte"; S.parti = parts; return; }  // anche i vecchi link: #gfs/italia/z500/48

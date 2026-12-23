@@ -70,7 +70,7 @@ function simbolo(p, scuro) {
     F.length ? `<path d="${F.map((x, i) => `M${x} ${i === 1 ? 14.500 : 11.500}v.1`).join("")}" stroke="${acqua}" stroke-width="4" stroke-linecap="round" fill="none"/>` : ""}${
     p.lampo ? `<path d="M3 8L-2 14h3.600L-.6 19L6 12H2.600L5.200 8z" fill="${scuro ? GIALLO : "#F2A900"}"/>` : ""}</g>`;
 }
-const icona = (code, size = 34, notte = false) => `<svg width="${size}" height="${size}" viewBox="-13 -13 26 26" aria-hidden="true">${simbolo(pezzi(code, notte))}</svg>`;
+const icona = (code, size = 34, notte = false) => `<svg width="${size}" height="${size}" viewBox="-15.500 -16 31 31" aria-hidden="true">${simbolo(pezzi(code, notte))}</svg>`;
 
 /** Il ventaglietto della certezza: chiuso, socchiuso, aperto. */
 function ventaglietto(stato, w = 40, scuro = false) {
@@ -139,13 +139,13 @@ function nomeOra(o) {
 function poi(data, O) {
   const adesso = h.hourNow(), oggi = romeDate(), G = giorni(data).slice(0, 2);
   for (const d of G) {
-    const p = d.pioggia?.p ?? 0, qui = d.data === oggi, cosa = h.rainNoun(d)[0], verbo = cosa === "Neve" ? "nevica" : "piove";
+    const p = d.pioggia?.p ?? 0, qui = d.data === oggi, cosa = h.rainNoun(d)[0], verbo = cosa === "Neve" ? "nevica" : "piove", fine = cosa === "Neve" ? "nevicare" : "piovere";
     const w = (d.pioggia_ore || []).filter((x) => !qui || x[1] > adesso)[0];
     if (w && p >= 50) {
-      if (qui && w[0] <= adesso) return w[1] >= 24 ? `${cap(verbo)} fino a stanotte.` : `Smette verso ${w[1] === 1 ? "l’1" : `le ${w[1]}`}.`;
+      if (qui && w[0] <= adesso) return w[1] >= 24 ? `${cap(verbo)} fino a stanotte.` : `Smette di ${fine} verso ${w[1] === 1 ? "l’1" : `le ${w[1]}`}.`;
       return `${qui ? (w[0] >= 18 ? "Stasera" : "Oggi") : "Domani"} ${verbo} ${w[0] <= 1 && w[1] >= 23 ? "tutto il giorno" : `${dalle(w[0])} ${alle(w[1])}`}.`;
     }
-    if (p >= 30 && !(qui && O[0]?.i === 0 && (d.pioggia?.mm ?? 0) < 0.2)) return `${qui ? "Oggi" : "Domani"} possibile ${cosa.toLowerCase()}.`;
+    if (p >= 30 && !(qui && O[0]?.i === 0 && (d.pioggia?.mm ?? 0) < 0.2)) return `${qui ? "Oggi" : "Domani"} ${p >= 60 ? "probabile" : "possibile"} ${cosa.toLowerCase()}.`;
   }
   const notte = O.filter((x, k) => k < 16 && x.notte);
   if (notte.length && O[0].t > 0 && Math.min(...notte.map((x) => x.t)) <= 0) return adesso >= 17 || adesso < 6 ? "Stanotte gela." : "La prossima notte gela.";
@@ -173,11 +173,11 @@ function menu(vista, id) {
 }
 const indietro = (href, t) => `<a class="indietro" href="${esc(href)}">${ic("sin", 24, 2.8)}${esc(t)}</a>`;
 const bCondividi = (id, giorno) => `<a class="tondo-v" href="#condividi/${giorno ? giorno + "/" : ""}${esc(id)}" aria-label="Condividi">${ic("condividi")}</a>`;
-const PIEGA = '<path d="M0 0H120L0 108z" fill="#FFFFFF" fill-opacity=".07"/>';
+const PIEGA = '<svg class="piega" viewBox="0 0 195 108" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H120L0 108z" fill="#FFFFFF" fill-opacity=".07"/></svg>';
 const freccia = (dir) => `<g transform="translate(162 34) scale(.62)"><circle r="34" fill="none" stroke="#FFFFFF" stroke-opacity=".45" stroke-width="2.500" stroke-dasharray="2.500 10.850"/>${dir == null ? "" : `<path d="M0 -24L13 17L0 9L-13 17z" fill="#FFFFFF" transform="rotate(${Math.round(dir + 180)})"/>`}</g>`;
 const ONDE = `<g transform="translate(76 0) scale(.62)">${[[44, 1], [60, 0.7], [76, 0.4]].map(([y, o]) => `<path d="M96 ${y}c10 0 10 -8 20 -8s10 8 20 8s10 -8 20 -8s10 8 20 8s10 -8 20 -8" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-opacity="${o}"/>`).join("")}</g>`;
 const MONTI = '<path d="M128 46L150 22L162 34L170 26L188 46" fill="none" stroke="#FFFFFF" stroke-width="3.200" stroke-linejoin="round" stroke-linecap="round"/><path d="M124 34H192" stroke="#FFFFFF" stroke-width="2.400" stroke-dasharray="2.400 5" stroke-linecap="round"/>';
-const pannello = (bg, t, grande, piccolo, art) => `<section class="pannello" style="background:${bg}"><svg viewBox="0 0 195 108" preserveAspectRatio="xMaxYMin meet" aria-hidden="true">${PIEGA}${art}</svg><h2>${t}</h2><b>${grande}</b><span>${piccolo}</span></section>`;
+const pannello = (bg, t, grande, piccolo, art) => `<section class="pannello" style="background:${bg}">${PIEGA}<svg viewBox="0 0 195 108" preserveAspectRatio="xMaxYMin meet" aria-hidden="true">${art}</svg><h2>${t}</h2><b>${grande}</b><span>${piccolo}</span></section>`;
 function pannelloVento(v) {
   if (!v || v.kmh == null) return pannello(BLU, "Vento", "–", "", freccia(null));
   return pannello(BLU, "Vento", `${num(v.kmh)} km/h`, `${v.dir == null ? "" : daVento(v.dir)}${v.raffiche ? `, fino a ${num(v.raffiche)}` : ""}`.replace(/^, /, ""), freccia(v.dir));
@@ -196,10 +196,10 @@ function pieghe(L, k, passo, big) {
   for (let i = 0; i <= n; i += n <= 5 ? 1 : 2) st += `<path d="M192 214L190.500 126L199.500 126L198 214z" transform="${giro(a0 - passo / 2 + i * passo + (i === 0 ? 1.6 : i === n ? -1.6 : 0))}" fill="#FFFFFF"/>`;
   if (n > 5 && n % 2) st += `<path d="M192 214L190.500 126L199.500 126L198 214z" transform="${giro(a0 - passo / 2 + n * passo - 1.6)}" fill="#FFFFFF"/>`;
   L.forEach((x, i) => {
-    const on = i === k, R = on ? 194 : 178, z = on ? 5 : 11, rl = R - (i % 2 ? 0 : z), rr = R - (i % 2 ? z : 0);
+    const on = i === k, R = on ? 194 : 178, yo = 214 - R + (on ? 24 : 21), z = on ? 5 : 11, rl = R - (i % 2 ? 0 : z), rr = R - (i % 2 ? z : 0);
     fo += `<g transform="${giro(a0 + i * passo)}"><path d="M${f1(195 - r * s)} ${f1(214 - r * c)}L${f1(195 - rl * s)} ${f1(214 - rl * c)}L${f1(195 + rr * s)} ${f1(214 - rr * c)}L${f1(195 + r * s)} ${f1(214 - r * c)}z" fill="${on ? "#FFFFFF" : i % 2 ? "#E6EFF8" : "#C6DAEE"}"/>
-      <text x="195" y="${214 - R + (big ? 27 : 26)}" text-anchor="middle" font-size="${big ? 15 : 14}" font-weight="600" fill="#2B4258">${x.h}</text>
-      <g transform="translate(195 ${214 - (R + r) / 2 - (big ? 3 : 1)}) scale(${big ? 1.25 : on ? 1.1 : 0.98})">${simbolo(x.p)}</g>
+      <text x="195" y="${yo}" text-anchor="middle" font-size="15" font-weight="600" fill="#2B4258">${x.h}</text>
+      <g transform="translate(195 ${(yo + 215 - r - 9 - (big ? 16 : 13)) / 2}) scale(${big ? 1.25 : on ? 1.1 : 0.98})">${simbolo(x.p)}</g>
       <text x="195" y="${214 - r - 9}" text-anchor="middle" font-size="${x.v.length > 4 ? 16 : big ? 22 : 18}" font-weight="700" fill="${INK}">${x.v}</text></g>`;
   });
   return `${st}${fo}<circle cx="195" cy="214" r="13" fill="${ROSSO}"/>`;
@@ -232,8 +232,8 @@ const FIOCCHI = GOCCE.replace(/l-9 26/g, "v.1");
 function fascia(data) {
   const oggi = romeDate(), a = [oggi, addDays(oggi, 1)].map((iso) => C.alertOf(data.id, iso)), lv = Math.max(...a.map((x) => x?.level || 0));
   if (!lv) return "";
-  const A = ALLERTA[lv], pari = a[0]?.level === lv && a[1]?.level === lv;
-  return `<a class="fascia" href="#allerta/${esc(data.id)}" style="background:${A.bg};color:${A.ink}">${triangolo(34, A.ink, A.bg)}<span><b>Allerta ${A.nome}</b><span>${pari ? "oggi e domani" : a[0]?.level === lv ? "oggi" : "domani"}</span></span>${ic("des", 22, 2.8)}</a>`;
+  const A = ALLERTA[lv], pari = a[0]?.level === lv && a[1]?.level === lv, k = a[0]?.level === lv ? 0 : 1, R = a[k].rischi, frane = [R.includes("idrogeologico") && "frane", R.includes("idraulico") && "piene"].filter(Boolean).join(" e "), cosa = [R.includes("temporali") && "temporali", frane && `rischio ${frane}`].filter(Boolean).join(", ");
+  return `<a class="fascia" href="#allerta/${esc(data.id)}" style="background:${A.bg};color:${A.ink}">${triangolo(34, A.ink, A.bg)}<span><b>Allerta ${A.nome}</b><span>${pari ? "Oggi e domani" : k ? "Domani" : "Oggi"}${cosa ? `: ${esc(cosa)}` : ""}</span></span>${ic("des", 22, 2.8)}</a>`;
 }
 function oggi(root, data) {
   const O = oreDa(data), n = O.length, id = data.id, near = C.nearSki(data, 15), monti = near.length > 0 || (data.alt ?? 0) >= 1000, fas = fascia(data), nm = nome(data);
@@ -242,7 +242,7 @@ function oggi(root, data) {
   const meseNeve = [10, 11, 0, 1, 2, 3].includes(new Date().getMonth());
   root.innerHTML = `<section class="oggi${fas ? " con-fascia" : ""}" aria-label="Il tempo a ${esc(nm)}">
     <svg class="scena" viewBox="0 0 390 768" aria-hidden="true"><circle class="s-sole" r="54" fill="${GIALLO}"/><path class="s-luna" d="M20 -38A44 44 0 1 0 40 18A36 36 0 0 1 20 -38z" fill="#E9EEF8"/>
-      <path class="s-banco" d="M-55 748A250 250 0 0 1 445 748L395 748A200 200 0 0 0 -5 748z"/><g class="s-nubi">${"<path d=\"" + NUVOLA + "\"/>".repeat(1)}${`<path d="${NUVOLA}"/>`.repeat(4)}</g>${monti ? `<g>${montagne(meseNeve || (giorni(data)[0].neve?.suolo ?? 0) >= 1)}</g>` : ""}
+      <g class="s-nubi">${"<path d=\"" + NUVOLA + "\"/>".repeat(1)}${`<path d="${NUVOLA}"/>`.repeat(4)}</g>${monti ? `<g class="s-monti">${montagne(meseNeve || (giorni(data)[0].neve?.suolo ?? 0) >= 1)}</g>` : ""}
       <path class="s-acqua" d="${GOCCE}" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" fill="none"/><path class="s-fiocchi" d="${FIOCCHI}" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" fill="none"/><g class="s-vent"></g><circle cx="195" cy="748" r="15" fill="${ROSSO}"/></svg>
     ${fas}<div class="o-tocco"></div>
     <div class="o-in"><header class="o-testa"><div><h1${nm.length > 16 ? ' class="lungo"' : ""}>${esc(nm)}</h1><div class="o-quando" aria-live="polite"></div></div>
@@ -252,25 +252,34 @@ function oggi(root, data) {
         <div class="o-azioni"><a class="contorno" href="#dati/${esc(id)}">Tutti i dati${ic("giu", 18, 2.8)}</a>${near.length ? `<a class="pieno" href="#neve/${esc(id)}">${ic("neve", 22)}Neve e piste</a>` : ""}</div></div></div>
     <button type="button" class="tondo o-prima" aria-label="Ora prima">${ic("sin", 20, 3)}</button><button type="button" class="tondo o-dopo" aria-label="Ora dopo">${ic("des", 20, 3)}</button></section>`;
   const box = root.querySelector(".oggi"), $ = (s) => box.querySelector(s), scena = $(".scena"), nubi = [...box.querySelectorAll(".s-nubi path")], G = giorni(data), dopo = poi(data, O);
-  const E = { sole: $(".s-sole"), luna: $(".s-luna"), banco: $(".s-banco"), acqua: $(".s-acqua"), fiocchi: $(".s-fiocchi"), vent: $(".s-vent"), quando: $(".o-quando"), gradi: $(".o-gradi"), max: $(".o-max"), min: $(".o-min"), cielo: $(".o-cielo"), frase: $(".o-frase") };
-  let pos = 0, scala = 1, ultima = -1, largo5 = false;
+  const E = { sole: $(".s-sole"), luna: $(".s-luna"), monti: $(".s-monti"), acqua: $(".s-acqua"), fiocchi: $(".s-fiocchi"), vent: $(".s-vent"), quando: $(".o-quando"), gradi: $(".o-gradi"), max: $(".o-max"), min: $(".o-min"), cielo: $(".o-cielo"), frase: $(".o-frase") };
+  let pos = 0, scala = 1, ultima = -1, corpo = 15;
   const misura = () => {  // la scena è larga come il telefono; su schermi larghi cresce, su quelli bassi si stringe
-    const b = box.getBoundingClientRect(); largo5 = b.width > 500; scala = lim(Math.min(b.width / 390, 1.45, (b.height - (fas ? 470 : 410)) / 262), 0.78, 1.45);
-    scena.style.width = `${390 * scala}px`; scena.style.height = `${768 * scala}px`; box.style.setProperty("--s", scala.toFixed(3));
+    const b = box.getBoundingClientRect(); scala = lim(Math.min(b.width / 390, 1.45, (b.height - (fas ? 470 : 410)) / 262), 0.78, 1.45);
+    scena.style.width = `${390 * scala}px`; scena.style.height = `${768 * scala}px`; box.style.setProperty("--s", scala.toFixed(3)); corpo = f1(Math.max(15, 13.2 / scala));
   };
+  /** Fin dove arrivano le scritte, in unità della scena: sole, nuvole e pioggia restano più in basso. */
+  const scritte = [...box.querySelectorAll(".fascia,.o-testa h1,.o-quando,.o-gradi,.o-estremi,.o-cielo,.o-frase,.o-nota,.o-azioni>a")];
+  const sotto = () => {
+    const b = scena.getBoundingClientRect(), R = scritte.map((e) => e.getBoundingClientRect()).filter((q) => q.width).map((q) => [(q.left - b.left) / scala - 8, (q.right - b.left) / scala + 8, (q.bottom - b.top) / scala + 10]);
+    return (x0, x1) => Math.max(0, ...R.filter((q) => q[0] < x1 && q[1] > x0).map((q) => q[2]));
+  };
+  let limite = () => 0;
   const arco = (g, r) => [195 + r * Math.sin((g * Math.PI) / 180), 748 - r * Math.cos((g * Math.PI) / 180)], giro = (g) => `rotate(${g.toFixed(2)} 195 748)`, minuti = (t) => { const [a, b] = String(t || "").split(":"); return a ? +a + b / 60 : null; };
+  const stato2 = (f, a, b, k) => f(O[a]) * (1 - k) + f(O[b]) * k;  // pieno o assente quando il ventaglio è fermo, sfuma solo mentre gira
+  const NUBI = [[14, 296, 1.1, 0.72, 1], [-28, 290, 1.05, 0.84, 1], [36, 262, 1.3, 0.35, 0.55], [-46, 262, 1.25, 0.5, 0.7], [-7, 268, 1.2, 0.15, 0.3]];
   const fa0 = () => -42 * (1 - lim(pos / 2.1, 0, 1)) + 42 * lim((pos - (n - 3.1)) / 2.1, 0, 1);
   function disegna() {
     const i = lim(Math.round(pos), 0, n - 1), o = O[i], a = Math.floor(pos), b = Math.min(n - 1, a + 1), k = pos - a, L = (q) => O[a][q] + (O[b][q] - O[a][q]) * k, fa = fa0(), svan = (g) => lim((78 - Math.abs(g)) / 14, 0, 1);
     const ora = (O[a].h + (((O[b].h - O[a].h + 24) % 24) * k)) % 24, su = minuti(o.d.alba) ?? 6.5, giu = minuti(o.d.tramonto) ?? 18, mezzo = (su + giu) / 2, buio = o.notte, nu = L("nubi") / 100, r = L("ora"), nev = nevoso(o.code);
-    const giorno = ora > su - 0.4 && ora < giu + 0.6, S = arco(lim(((ora - mezzo) / (giu - su)) * 100, -60, 60), 284), M = arco(lim((((ora - giu + 24) % 24) / (24 - giu + su) - 0.5) * 104, -60, 60), 296);
+    const giorno = !buio && ora > su - 0.4 && ora < giu + 0.6, S = arco(lim(((ora - mezzo) / (giu - su)) * 100, -60, 60), 284), M = arco(lim((((ora - giu + 24) % 24) / (24 - giu + su) - 0.5) * 104, -60, 60), 296);
     let piega = "", st = "", chiuse = "";
     for (let q = Math.max(0, Math.floor(pos) - 6); q <= Math.min(n - 1, Math.ceil(pos) + 6); q++) {
       const g = (q - pos) * 20 + fa; if (Math.abs(g) > 77) continue;
       const w = Math.max(0, 1 - Math.abs(q - pos)), R = 226 + 20 * w, z = 15 * (1 - w * 0.6), rl = R - (q % 2 ? 0 : z), rr = R - (q % 2 ? z : 0), s = Math.sin(Math.PI / 18), c = Math.cos(Math.PI / 18), x = O[q];
       const base = buio ? (q % 2 ? [226, 234, 245] : [192, 207, 228]) : q % 2 ? [240, 246, 252] : [205, 222, 240], p = pezzi(x.ora >= 0.1 || x.code === "temporale" ? x.code : cieloDa(x.nubi), x.notte);
       if (x.ora >= 0.1 && !p.gocce && !p.fiocchi) { p.nube = p.nube || 1; p.gocce = x.ora >= 0.3 ? 3 : 1; } else if (p.gocce === 3 && x.ora < 0.3) p.gocce = 1;
-      piega += `<g transform="${giro(g)}" opacity="${svan(g).toFixed(2)}"><path d="M${f1(195 - 112 * s)} ${f1(748 - 112 * c)}L${f1(195 - rl * s)} ${f1(748 - rl * c)}L${f1(195 + rr * s)} ${f1(748 - rr * c)}L${f1(195 + 112 * s)} ${f1(748 - 112 * c)}z" fill="${rgb(mix(base, [255, 255, 255], w))}"/><text x="195" y="${f1(748 - R + 40)}" text-anchor="middle" font-size="15" font-weight="600" fill="#2B4258">${q === 0 && x.passo <= 3 ? "Ora" : x.fascia != null ? h.FASCE[x.fascia] : x.h}</text><g transform="translate(195 ${f1(748 - R + 60)}) scale(${(1.02 + 0.18 * w).toFixed(2)})">${simbolo(p)}</g><text x="195" y="${f1(748 - R + 98 + 2 * w)}" text-anchor="middle" font-size="22" font-weight="700" fill="${INK}">${gradi(x.t)}</text></g>`;
+      piega += `<g transform="${giro(g)}" opacity="${svan(g).toFixed(2)}"><path d="M${f1(195 - 112 * s)} ${f1(748 - 112 * c)}L${f1(195 - rl * s)} ${f1(748 - rl * c)}L${f1(195 + rr * s)} ${f1(748 - rr * c)}L${f1(195 + 112 * s)} ${f1(748 - 112 * c)}z" fill="${rgb(mix(base, [255, 255, 255], w))}"/><text x="195" y="${f1(748 - R + 35)}" text-anchor="middle" font-size="${corpo}" font-weight="600" fill="#2B4258">${q === 0 && x.passo <= 3 ? "Ora" : x.fascia != null ? h.FASCE[x.fascia] : x.h}</text><g transform="translate(195 ${f1(748 - R + 61 + w)}) scale(${(1.02 + 0.14 * w).toFixed(2)})">${simbolo(p)}</g><text x="195" y="${f1(748 - R + 100 + 2 * w)}" text-anchor="middle" font-size="22" font-weight="700" fill="${INK}">${gradi(x.t)}</text></g>`;
     }
     const inizio = -pos * 20 + fa - 10;  // le ore già passate restano piegate, come un ventaglio che si apre con la giornata
     if (inizio > -76) for (let j = 0; j < 5; j++) { const g1 = inizio - j * 3.4, g0 = g1 - 3.4, ra = 222 - j * 3 - (j % 2 ? 0 : 7), rb = 222 - j * 3 - (j % 2 ? 7 : 0), c = (x) => x.map(f1).join(" "); chiuse += `<path d="M${c(arco(g0, 112))}L${c(arco(g0, ra))}L${c(arco(g1, rb))}L${c(arco(g1, 112))}z" fill="${buio ? (j % 2 ? "#A9BAD6" : "#8799BA") : j % 2 ? "#C3D6EA" : "#9FBAD6"}"/>`; }
@@ -279,20 +288,23 @@ function oggi(root, data) {
     for (let q = Math.floor(pos) - 7; q <= pos + 7; q++) if (q % 2 === 0 && q >= 0 && q < n - 1) st += stecca((q - pos) * 20 + fa + 10, svan((q - pos) * 20 + fa + 10).toFixed(2));
     E.vent.innerHTML = st + chiuse + piega;
     box.style.background = rgb(mix(cielo(O[a]), cielo(O[b]), k));
-    E.sole.setAttribute("cx", f1(S[0])); E.sole.setAttribute("cy", f1(S[1])); E.sole.setAttribute("fill-opacity", giorno ? lim((0.93 - nu) * 12, 0, 1) : 0);
-    E.luna.setAttribute("transform", `translate(${f1(M[0])} ${f1(M[1])})`); E.luna.setAttribute("fill-opacity", giorno ? 0 : lim((0.8 - nu) * 8, 0, 1));
-    E.banco.setAttribute("fill", buio ? "rgb(88,105,136)" : "rgb(226,235,243)"); E.banco.setAttribute("fill-opacity", largo5 ? 0 : lim((nu - 0.8) * 10, 0, 1));
-    [[14, 296, 1.1, 0.72, 1], [-28, 290, 1.05, 0.84, 1], [36, 262, 1.3, 0.35, 0.55], [-46, 262, 1.25, 0.5, 0.7], [-7, 268, 1.2, 0.15, 0.3]].forEach(([g, q, s, soglia, scura], j) => {
-      const [x, y] = arco(g + 4 * Math.sin(pos * 0.5 + j * 2), q), e = nubi[j];
-      e.setAttribute("transform", `translate(${f1(x)} ${f1(y)}) scale(${s})`); e.setAttribute("fill-opacity", lim((nu - soglia) * 6, 0, 1)); e.setAttribute("fill", rgb(mix(buio ? [96, 114, 146] : [255, 255, 255], buio ? [74, 92, 122] : [176, 197, 216], lim(nu * scura, 0, 1))));
+    const velo = (x) => (x.nubi > 85 ? 0 : 1), basso = (y, x0, x1, alto) => Math.max(y, limite(x0, x1) + alto);
+    E.sole.setAttribute("cx", f1(S[0])); E.sole.setAttribute("cy", f1(basso(S[1], S[0] - 54, S[0] + 54, 54))); E.sole.setAttribute("fill-opacity", giorno ? stato2(velo, a, b, k).toFixed(2) : 0);
+    E.luna.setAttribute("transform", `translate(${f1(M[0])} ${f1(basso(M[1], M[0] - 48, M[0] + 48, 48))})`); E.luna.setAttribute("fill-opacity", giorno ? 0 : stato2(velo, a, b, k).toFixed(2));
+    const posti = NUBI.map(([g, q], j) => arco(g + 4 * Math.sin(pos * 0.5 + j * 2), q)), spinta = Math.max(0, ...posti.map(([x, y], j) => (stato2((q) => (q.nubi / 100 > NUBI[j][3] ? 1 : 0), a, b, k) > 0 ? limite(x - 62 * NUBI[j][2], x + 62 * NUBI[j][2]) + 56 * NUBI[j][2] - y : 0)));
+    NUBI.forEach(([, , s, soglia, scura], j) => {
+      const [x, y] = posti[j], e = nubi[j];
+      e.setAttribute("transform", `translate(${f1(x)} ${f1(y + spinta)}) scale(${s})`); e.setAttribute("fill-opacity", stato2((q) => (q.nubi / 100 > soglia ? 1 : 0), a, b, k).toFixed(2)); e.setAttribute("fill", rgb(mix(buio ? [96, 114, 146] : [255, 255, 255], buio ? [74, 92, 122] : [176, 197, 216], lim(nu * scura, 0, 1))));
     });
+    if (E.monti) E.monti.setAttribute("transform", `translate(0 ${f1(Math.max(0, ...[[70, 462], [196, 478], [322, 438]].map(([x, y]) => limite(x - 30, x + 30) - y)))})`);
+    const caduta = Math.max(0, limite(20, 372) - 364); E.acqua.setAttribute("transform", `translate(0 ${f1(caduta)})`); E.fiocchi.setAttribute("transform", `translate(0 ${f1(caduta)})`);
     E.acqua.setAttribute("stroke-opacity", nev && o.code !== "pioggia-neve" ? 0 : lim(r / 0.4, 0, 1) * 0.6); E.fiocchi.setAttribute("stroke-opacity", nev ? lim(r / 0.3, 0, 1) * 0.85 : 0);
     if (i === ultima) return;
     ultima = i;
     const v = o.kmh == null ? "" : o.kmh < 3 ? "Quasi senza vento." : `Vento ${daVento(o.dir ?? 0)}, ${num(o.kmh)} km/h.`, dd = o.d.data === romeDate() ? "Oggi" : o.d.data === addDays(romeDate(), 1) ? "Domani" : cap(fSett.format(dateObj(o.d.data)));
     E.quando.textContent = i === 0 && o.passo <= 3 ? "Adesso" : o.fascia != null ? `${dd}, ${h.FASCE[o.fascia].toLowerCase()}` : `${dd} ${alle(o.h)}`;
     E.gradi.textContent = gradi(o.t); for (const [e, v] of [[E.max, o.d.max], [E.min, o.d.min]]) { e.textContent = v == null ? "" : gradi(v); e.parentNode.hidden = v == null; } E.cielo.textContent = nomeOra(o);
-    E.frase.textContent = `${v} ${i === 0 ? dopo : o.ora >= 0.1 ? (nevoso(o.code) && o.code !== "pioggia-neve" ? `${cap(h.cmText(o.mm))} di neve.` : `${h.mmText(o.mm)} in ${o.passo === 1 ? "un’ora" : `${o.passo} ore`}.`) : "Niente pioggia."}`.trim();
+    E.frase.innerHTML = `<span>${i === 0 ? dopo : o.ora >= 0.1 ? (nevoso(o.code) && o.code !== "pioggia-neve" ? `${cap(h.cmText(o.mm))} di neve.` : `${h.mmText(o.mm)} in ${o.passo === 1 ? "un’ora" : `${o.passo} ore`}.`) : "Niente pioggia."}</span> <span>${v.replace("-", "\u2060-\u2060")}</span>`;
   }
   function vai(to) {
     to = lim(Math.round(to), 0, n - 1); cancelAnimationFrame(V.raf);
@@ -312,29 +324,29 @@ function oggi(root, data) {
   tocco.addEventListener("pointerup", su); tocco.addEventListener("pointercancel", su);
   $(".o-prima").addEventListener("click", () => vai(Math.round(pos) - 1)); $(".o-dopo").addEventListener("click", () => vai(Math.round(pos) + 1));
   const tasti = (e) => { if (e.target.closest("input,select,textarea") || e.altKey || e.ctrlKey || e.metaKey) return; if (e.key === "ArrowRight") vai(Math.round(pos) + 1); else if (e.key === "ArrowLeft") vai(Math.round(pos) - 1); };
-  const largo = () => { misura(); disegna(); };
+  const largo = () => { misura(); limite = sotto(); disegna(); };
   document.addEventListener("keydown", tasti); window.addEventListener("resize", largo);
   V.fine = () => { cancelAnimationFrame(V.raf); document.removeEventListener("keydown", tasti); window.removeEventListener("resize", largo); };
-  void G; misura(); disegna();
+  void G; misura(); disegna(); limite = sotto(); disegna();
+  if (document.fonts?.ready) document.fonts.ready.then(() => { if (box.isConnected) { limite = sotto(); disegna(); } });
 }
 
 // ================= Tutti i dati =================
 function dati(root, data) {
-  const oggiIso = romeDate(), d = giorni(data)[0], O = oreDa(data), o = O[0], m = C.misura(data), id = data.id;
+  const d = giorni(data)[0], O = oreDa(data), o = O[0], mis = C.misura(data), m = mis && (mis.t == null || mis.fa <= 120) ? mis : null, id = data.id;
   const mn = new Date(), ora = mn.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }), min = (t) => { const [a, b] = String(t || "0:0").split(":"); return +a * 60 + +b; };
   const a = min(d.alba), t = min(d.tramonto), q = min(ora), fuori = q > a && q < t, k = lim((q - a) / Math.max(1, t - a), 0, 1), g = (k - 0.5) * Math.PI, x = 195 + 150 * Math.sin(g), y = 176 - 128 * Math.cos(g);
   const dom = giorni(data)[1], sole = !d.alba ? "" : `<section class="sole${fuori ? "" : " notte"}"><svg viewBox="0 0 390 176" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${fuori ? `<path d="M45 176A150 128 0 0 1 345 176" fill="none" stroke="${INK}" stroke-opacity=".35" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 10"/><circle cx="${f1(x)}" cy="${f1(y)}" r="21" fill="#FFFFFF"/><circle cx="${f1(x)}" cy="${f1(y)}" r="14" fill="#F08A00"/>` : ""}</svg>
     <h2>${q < a ? `Alba alle ${senza0(d.alba)}` : q < t ? `Tramonto alle ${senza0(d.tramonto)}` : `Alba di domani alle ${senza0(dom?.alba || d.alba)}`}</h2><p>${q < a ? `Tramonto alle ${senza0(d.tramonto)}` : q < t ? `Alba di domani alle ${senza0(dom?.alba || d.alba)}` : `Il sole è tramontato alle ${senza0(d.tramonto)}`}</p></section>`;
   const voce = (k1, v) => (v == null || v === "" ? "" : `<div><dt>${k1}</dt><dd>${v}</dd></div>`), v = o ? { kmh: o.kmh, dir: o.dir, raffiche: d.vento?.raffiche } : d.vento;
-  const T = m && m.t != null ? `${h.dec1(m.t).replace("-", "−")}°` : o ? gradi(o.t) : gradi(d.max);
+  const T = m && m.t != null ? `${h.dec1(m.t)}°` : o ? gradi(o.t) : gradi(d.max);
   root.innerHTML = `<section class="dati colonna"><header class="testata"><div><h1>${esc(nome(data))}, adesso</h1><p>${o ? `${nomeOra(o)}, ${gradi(o.t)}` : ""}</p></div><a class="chiudi" href="#citta/${esc(id)}" aria-label="Chiudi">${ic("chiudi", 22, 2.8)}</a></header>
-    <section class="misure"><div class="m-gr"><b>${T}</b><p>${m && m.t != null ? `misurati alle ${m.ora} ${m.n > 1 ? `da ${m.n} centraline vicine` : `dalla centralina ${esc(m.nome)}`}` : m?.scarto ? `le centraline vicine non sono d’accordo: da ${h.dec1(m.scarto[0])}° a ${h.dec1(m.scarto[1])}°` : "previsti adesso dai modelli"}</p></div>
-      <dl class="voci">${voce(m?.min != null ? "Finora oggi" : "Oggi", m?.min != null ? `${h.dec1(m.min)}° / ${h.dec1(m.max)}°`.replace(/-/g, "−") : `${gradi(d.min)} / ${gradi(d.max)}`)}${voce("Umidità", m?.umidita != null ? `${num(m.umidita)}%` : "")}${voce("Pioggia di oggi", m?.pioggia != null ? h.mmText(m.pioggia) : d.pioggia?.mm != null ? h.mmText(d.pioggia.mm) : "")}</dl></section>
+    <section class="misure"><div class="m-gr"><b>${T}</b><p>${m && m.t != null ? `misurati alle ${senza0(m.ora)} ${m.n > 1 ? `da ${m.n} centraline vicine` : `dalla centralina ${esc(m.nome)}`}` : m?.scarto ? `le centraline vicine non sono d’accordo: da ${h.dec1(m.scarto[0])}° a ${h.dec1(m.scarto[1])}°` : "previsti adesso dai modelli"}</p></div>
+      <dl class="voci">${voce(m?.min != null ? "Finora oggi" : "Oggi", m?.min != null ? `${h.dec1(m.min)}° / ${h.dec1(m.max)}°` : `${gradi(d.min)} / ${gradi(d.max)}`)}${voce("Umidità", m?.umidita != null ? `${num(m.umidita)}%` : "")}${voce("Pioggia di oggi", m?.pioggia != null ? h.mmText(m.pioggia) : d.pioggia?.mm != null ? h.mmText(d.pioggia.mm) : "")}</dl></section>
     <div class="due">${pannelloVento(v)}${pannelloDue(d, data)}</div>${sole}
     ${C.novita(data)}<div id="cams"></div>${C.stationsBlock(data)}
     <p class="piccolo">Previsione aggiornata ${esc(h.whenText(Date.parse(data.aggiornato)))}${data.alt != null ? `, a ${num(data.alt)} metri di quota` : ""}.${m ? " Misure: rete MeteoNetwork, controllate a ogni giro." : ""}</p></section>`;
   C.wireStations(root, data); C.webcamsIn(root.querySelector("#cams"), data);
-  void oggiIso;
 }
 
 // ================= Giorni =================
@@ -343,17 +355,18 @@ function nastro(G) {
   const A = Math.min(...lo), B = Math.max(...hi), u = Math.min(12, 178 / Math.max(6, B - A)), Y = (v) => 238 - (v - A) * u, mz = (238 - 60 - (B - A) * u) / 2, y = (v) => Y(v) - mz;
   const est = (v) => { const p = v.map((q, i) => [X[i], y(q)]); return [[0, p[0][1] + (p[0][1] - p[1][1]) * 0.4], ...p, [390, p[n - 1][1]]]; }, P = (p) => `${f1(p[0])} ${f1(p[1])}`;
   const MX = est(G.map((d) => d.max)), MN = est(G.map((d) => d.min)), HI = est(hi), LO = est(lo); let s = "";
+  const alto = Math.min(...hi.map(y)) - 26, giu = Math.max(...lo.map(y)) + 56;  // il disegno è alto quanto serve
   const banda = (a, b, col) => { for (let i = 0; i < a.length - 1; i++) s += `<path d="M${P(a[i])}L${P(a[i + 1])}L${P(b[i + 1])}L${P(b[i])}z" ${col(i)}/>`; };
   for (const [a, b] of [[HI, MX], [MN, LO]]) banda(a, b, (i) => `fill="#FFFFFF" fill-opacity="${i % 2 ? 0.3 : 0.18}"`);
   banda(MX, MN, (i) => `fill="${i % 2 ? "#FFFFFF" : "#D3E3F4"}"`);
-  G.forEach((d, i) => { s += `<text x="${f1(X[i])}" y="${f1(y(hi[i]) - 8)}" font-size="16" font-weight="700">${gradi(d.max)}</text><text x="${f1(X[i])}" y="${f1(y(lo[i]) + 18)}" font-size="15" font-weight="500">${gradi(d.min)}</text><text x="${f1(X[i])}" y="286" font-size="13" font-weight="600">${i === 0 && d.data === romeDate() ? "Oggi" : cap(fSettC.format(dateObj(d.data)).slice(0, 3))}</text>`; });
-  return `<svg class="nastro" viewBox="0 0 390 296" role="img" aria-label="Massime e minime dei prossimi giorni: il nastro bianco è la previsione, le ali trasparenti dove può arrivare"><g text-anchor="middle" fill="#FFFFFF">${s}</g></svg>`;
+  G.forEach((d, i) => { s += `<text x="${f1(X[i])}" y="${f1(y(hi[i]) - 8)}" font-size="16" font-weight="700">${gradi(d.max)}</text><text x="${f1(X[i])}" y="${f1(y(lo[i]) + 18)}" font-size="15" font-weight="500">${gradi(d.min)}</text><text x="${f1(X[i])}" y="${f1(giu)}" font-size="13.500" font-weight="600">${i === 0 && d.data === romeDate() ? "Oggi" : cap(fSettC.format(dateObj(d.data)).slice(0, 3))}</text>`; });
+  return `<svg class="nastro" viewBox="0 ${f1(alto)} 390 ${f1(giu + 12 - alto)}" role="img" aria-label="Massime e minime dei prossimi giorni: il nastro bianco è la previsione, le ali trasparenti dove può arrivare"><g text-anchor="middle" fill="#FFFFFF">${s}</g></svg>`;
 }
 function giorniPagina(root, data) {
   const G = giorni(data).filter((d) => d.max != null && d.min != null), oggiIso = romeDate(), id = data.id;
   const righe = G.map((d) => {
     const al = C.alertOf(id, d.data), st = stato(d), r = st === "aperto" ? ricontrolla(d, oggiIso) : "";
-    return `<li><a href="#giorno/${d.data}/${esc(id)}">${icona(iconaGiorno(d), 36)}<span class="g-testo"><b>${nomeGiorno(d.data, oggiIso)}</b><span>${esc(breve(d))}</span>${r ? `<span class="g-ric">${r}</span>` : ""}${al ? `<span class="g-al" style="background:${ALLERTA[al.level].bg};color:${ALLERTA[al.level].ink}">${triangolo(16, ALLERTA[al.level].ink, ALLERTA[al.level].bg)}Allerta ${ALLERTA[al.level].nome}</span>` : ""}</span>
+    return `<li><a href="#giorno/${d.data}/${esc(id)}">${icona(iconaGiorno(d), 44)}<span class="g-testo"><b>${nomeGiorno(d.data, oggiIso)}</b><span>${esc(breve(d))}</span>${r ? `<span class="g-ric">${r}</span>` : ""}${al ? `<span class="g-al" style="background:${ALLERTA[al.level].bg};color:${ALLERTA[al.level].ink}">${triangolo(16, ALLERTA[al.level].ink, ALLERTA[al.level].bg)}Allerta ${ALLERTA[al.level].nome}</span>` : ""}</span>
       <span class="g-temp">${gradi(d.max)}<small>${gradi(d.min)}</small></span><span class="g-vent" role="img" aria-label="${SICURA[st]}">${ventaglietto(st, 38)}</span>${ic("des", 20, 2.6)}</a></li>`;
   }).join("");
   root.innerHTML = `<section class="giorni"><header class="blu"><div class="colonna"><h1>${G.length === 10 ? "Dieci" : G.length} giorni a ${esc(nome(data))}</h1><p>Fasce chiare: quanto possono cambiare</p>${G.length > 1 ? nastro(G) : ""}</div></header><ul class="colonna lista-g">${righe}</ul></section>`;
@@ -362,8 +375,7 @@ function giorniPagina(root, data) {
 // ================= Il dettaglio di un giorno =================
 /** Le fasce del giorno: ogni 3 ore quando i modelli danno le ore, altrimenti notte, mattina, pomeriggio, sera. */
 function fasceGiorno(d, prob) {
-  const rows = h.hoursLeft(d), out = [], neve = nevoso(d.codice) && d.codice !== "pioggia-neve", quanto = (mm, code) => (mm < 0.1 ? "asciutto" : nevoso(code) && code !== "pioggia-neve" ? `${h.cmText(mm)} di neve` : h.mmText(mm));
-  void neve;
+  const rows = h.hoursLeft(d), out = [], quanto = (mm, code) => (mm < 0.1 ? "asciutto" : nevoso(code) && code !== "pioggia-neve" ? `${h.cmText(mm)} di neve` : h.mmText(mm));
   if (rows.length && !prob) {
     const passo = rows[0][8] || 1, gruppi = new Map();
     for (const r of rows) { const s = passo >= 3 ? r[0] : Math.floor(r[0] / 3) * 3; if (!gruppi.has(s)) gruppi.set(s, []); gruppi.get(s).push(r); }
@@ -468,7 +480,7 @@ function fraseGiorno(d) {
   if (p >= 25) { const F = (d.fasce || []).map((x, i) => [x?.p ?? 0, i]).sort((a, b) => b[0] - a[0])[0]; return `Forse ${cosa.toLowerCase()}${F && F[0] >= 25 ? `, soprattutto ${["di notte", "al mattino", "nel pomeriggio", "la sera"][F[1]]}` : ""}.`; }
   return `${sky} e asciutto.`;
 }
-const IT = (v) => (v == null ? "–" : v.toFixed(1).replace(".", ",").replace(",0", "").replace("-", "−"));
+const IT = (v) => (v == null ? "–" : v.toFixed(1).replace(/^-0\.0$/, "0.0").replace(".", ",").replace("-", "−"));
 function giorno(root, data, iso) {
   const G = giorni(data), oggiIso = romeDate(), i = Math.max(0, G.findIndex((d) => d.data === iso)), d = G[i], id = data.id, st = stato(d), p = d.pioggia?.p ?? 0;
   const lontano = !(d.ore || []).length, prob = p >= 20 && p < 85 && (st === "aperto" || lontano), L = fasceGiorno(d, prob), conCarta = p >= 25 || (d.pioggia?.mm ?? 0) >= 1, sky = cieloDi(iconaGiorno(d), false), rel = nomeGiorno(d.data, oggiIso), corto = /\d$/.test(rel) ? rel.replace(/ \d+$/, "") : rel, ds = corto === rel ? `${cap(fSett.format(dateObj(d.data)))} ${fMese.format(dateObj(d.data))}` : fMese.format(dateObj(d.data)), al = C.alertOf(id, d.data);
@@ -497,11 +509,11 @@ function cieloStriscia(o) {
   if (p.sole) s += `<circle cx="230" cy="46" r="25" fill="${GIALLO}"/>`;
   if (p.luna) s += '<path d="M20 -38A44 44 0 1 0 40 18A36 36 0 0 1 20 -38z" transform="translate(222 52) scale(.6)" fill="#E9EEF8"/>';
   if (p.nube) s += p.sole || p.luna ? nuvola(204, 68, 0.64, o.notte ? "#8295B5" : "#FFFFFF") : nuvola(184, 48, 0.62, o.notte ? "#50648A" : "#A9BED1") + nuvola(220, 64, 0.72, o.notte ? "#7488AB" : "#DCE6EF");
-  return `<g transform="translate(30 22) scale(.74)">${s}</g>`;
+  return s;
 }
 function striscia(l, i, x, qui) {
-  const pari = i % 2 === 0, o = x?.o, fav = C.isFav(l.id), t = `<div><b>${esc(l.nome.split("/")[0])}</b><span>${x === undefined ? "…" : o ? nomeOra(o) : "non disponibile"}</span></div>${o ? `<strong>${gradi(o.t)}</strong>` : ""}`;
-  return `<li class="striscia ${pari ? "pari" : "dispari"}" data-id="${esc(l.id)}" style="background:${o ? rgb(cielo(o)) : "#3B6894"}"><a href="#citta/${esc(l.id)}"><svg viewBox="0 0 390 126" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 0H${pari ? 170 : 250}L${pari ? 250 : 170} 126H0z" fill="#FFFFFF" fill-opacity=".06"/>${o ? cieloStriscia(o) : ""}</svg>${t}</a>
+  const pari = i % 2 === 0, o = x?.o, fav = C.isFav(l.id), nn = l.nome.split("/")[0].replace(/ (a|al|con|d|da|dei|del|della|delle|di|e|in|la|sul|sulla) /gi, " $1\u00a0"), lunga = Math.max(...nn.split(/[ ’'-]/).map((q) => q.length)), t = `<div><b>${esc(nn)}</b><span>${x === undefined ? "…" : o ? nomeOra(o) : "non disponibile"}</span></div>${o ? `<svg class="st-arte" viewBox="138 14 140 90" aria-hidden="true">${cieloStriscia(o)}</svg><strong>${gradi(o.t)}</strong>` : ""}`;
+  return `<li class="striscia ${pari ? "pari" : "dispari"}${lunga > 13 ? " l3" : lunga > 9 ? " l2" : lunga > 7 ? " l1" : ""}" data-id="${esc(l.id)}" style="background:${o ? rgb(cielo(o)) : "#3B6894"}"><a href="#citta/${esc(l.id)}"><svg class="st-piega" viewBox="0 0 390 126" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H${pari ? 170 : 250}L${pari ? 250 : 170} 126H0z" fill="#FFFFFF" fill-opacity=".06"/></svg>${t}</a>
     <button type="button" class="stella" aria-pressed="${fav}" aria-label="${fav ? `Togli ${esc(l.nome)} dai tuoi luoghi` : `Tieni ${esc(l.nome)} tra i tuoi luoghi`}">${ic("stella", 24, 2)}</button></li>`;
 }
 const riga = (href, d, t, s, att = "") => `<a href="${href}"${att}><svg width="30" height="30" viewBox="0 0 30 30" class="ic" stroke-width="2.400" aria-hidden="true">${d}</svg><span><b>${t}</b><span>${s}</span></span></a>`;
@@ -573,18 +585,19 @@ const RISCHI = {
 async function allerta(root, data) {
   const A = C.alerts(), id = data.id, com = id.split("/")[0], z = A && A.comuni?.[com] != null ? A.zone[A.comuni[com]] : null, oggiIso = romeDate(), dom = addDays(oggiIso, 1);
   const liv = (iso) => (!z ? null : iso === A.oggi ? z.oggi : iso === A.domani ? z.domani : null), LV = { oggi: liv(oggiIso), domani: liv(dom) };
-  if (!z || !Math.max(...(LV.oggi || [0]), ...(LV.domani || [0]))) { root.innerHTML = `<section class="vuota"><h1>Nessuna allerta a ${esc(nome(data))}</h1><p>Per oggi e domani la Protezione Civile non segnala allerte in questa zona.</p><p><a class="pieno" href="#citta/${esc(id)}">Torna a Oggi</a></p></section>`; return; }
-  let g = Math.max(...(LV.oggi || [0])) ? "oggi" : "domani", italia = false;
-  const mx = (k) => Math.max(...(LV[k] || [0])), entrambi = mx("oggi") && mx("domani");
+  const mx = (k) => Math.max(...(LV[k] || [0])), nessuna = !mx("oggi") && !mx("domani");
+  if (!A) { root.innerHTML = `<section class="vuota"><h1>Allerte non disponibili</h1><p>Il bollettino della Protezione Civile non è arrivato. Riprova tra qualche minuto.</p><p><a class="pieno" href="#citta/${esc(id)}">Torna a Oggi</a></p></section>`; return; }
+  let g = mx("oggi") || nessuna ? "oggi" : "domani", italia = nessuna;
+  const entrambi = mx("oggi") && mx("domani"), uscito = { oggi: [A.oggi, A.domani].includes(oggiIso), domani: [A.oggi, A.domani].includes(dom) };
   const geoP = geoItalia(), zoneP = h.getJSON(`data/allerte-zone.json?u=${encodeURIComponent(A.bollettino)}`).catch(() => null);
   const pagina = async () => {
     const lv = mx(g), a = ALLERTA[lv || 1], rischi = A.rischi.map((r, i) => [r, (LV[g] || [])[i] || 0]).filter(([, l]) => l).sort((x, y) => y[1] - x[1]);
-    root.innerHTML = `<section class="pag-allerta"><header style="background:${lv ? a.bg : "#A9CF46"};color:${lv ? a.ink : INK}"><div class="colonna">${indietro(`#citta/${id}`, "Oggi")}<div class="al-testa"><div><h1>${lv ? `Allerta<br>${a.nome}` : "Nessuna<br>allerta"}</h1><p>${esc(nome(data))}, ${entrambi && mx("oggi") === mx("domani") ? "oggi e domani" : g}</p></div>${lv ? triangolo(112, a.ink, a.bg) : ""}</div></div></header>
+    root.innerHTML = `<section class="pag-allerta"><header style="background:${lv ? a.bg : "#A9CF46"};color:${lv ? a.ink : INK}"><div class="colonna">${indietro(`#citta/${id}`, "Oggi")}<div class="al-testa"><div><h1>${lv ? `Allerta<br>${a.nome}` : uscito[g] ? "Nessuna<br>allerta" : "In<br>arrivo"}</h1><p>${esc(nome(data))}, ${(nessuna && uscito.oggi && uscito.domani) || (entrambi && mx("oggi") === mx("domani")) ? "oggi e domani" : g}</p></div>${lv ? triangolo(112, a.ink, a.bg) : !uscito[g] ? "" : '<svg class="al-ok" viewBox="0 0 84 84" aria-hidden="true"><path d="M10 44L32 66L74 18" fill="none" stroke="#13283D" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</div></div></header>
       <div class="al-carta"><button type="button" class="cp-zoom">Tutta Italia</button><div class="al-giorni" role="group" aria-label="Giorno"><button type="button" data-g="oggi" aria-pressed="${g === "oggi"}">Oggi</button><button type="button" data-g="domani" aria-pressed="${g === "domani"}">Domani</button></div></div>
-      <div class="colonna pad"><svg class="al-scala" viewBox="0 0 342 58" role="img" aria-label="${lv ? `Livello: allerta ${a.nome}` : "Nessuna allerta"}">${[1, 2, 3].map((l) => { const on = l === lv, x = (l - 1) * 114, t = on ? 0 : 10, i = l - 1; return `<path d="M${x} ${t + (i % 2 ? 0 : 6)}L${x + 114} ${t + (i % 2 ? 6 : 0)}V${i % 2 ? 56 : 50}L${x} ${i % 2 ? 50 : 56}z" fill="${ALLERTA[l].bg}" fill-opacity="${on ? 1 : 0.2}"/><text x="${x + 57}" y="${on ? 34 : 37}" text-anchor="middle" font-size="${on ? 18 : 16}" font-weight="700" fill="${on ? ALLERTA[l].ink : "currentColor"}" fill-opacity="${on ? 1 : 0.75}">${cap(ALLERTA[l].nome)}</text>`; }).join("")}</svg>
-      <ul class="rischi">${rischi.map(([r, l]) => `<li><svg width="34" height="34" viewBox="0 0 30 30" class="ic" stroke-width="2.600" aria-hidden="true">${RISCHI[r]?.[1] || ""}</svg><span><b>${RISCHI[r]?.[0] || cap(r)}${l !== lv ? `, ${ALLERTA[l].nome}` : ""}</b><span>${RISCHI[r]?.[2][l] || ""}</span></span></li>`).join("") || "<li><span><span>Per questo giorno non ci sono rischi segnalati.</span></span></li>"}</ul>
+      <div class="colonna pad">${nessuna ? "" : `<svg class="al-scala" viewBox="0 0 342 58" role="img" aria-label="${lv ? `Livello: allerta ${a.nome}` : "Nessuna allerta"}">${[1, 2, 3].map((l) => { const on = l === lv, x = (l - 1) * 114, t = on ? 0 : 10, i = l - 1; return `<path d="M${x} ${t + (i % 2 ? 0 : 6)}L${x + 114} ${t + (i % 2 ? 6 : 0)}V${i % 2 ? 56 : 50}L${x} ${i % 2 ? 50 : 56}z" fill="${ALLERTA[l].bg}" fill-opacity="${on ? 1 : 0.2}"/><text x="${x + 57}" y="${on ? 34 : 37}" text-anchor="middle" font-size="${on ? 18 : 16}" font-weight="700" fill="${on ? ALLERTA[l].ink : "currentColor"}" fill-opacity="${on ? 1 : 0.75}">${cap(ALLERTA[l].nome)}</text>`; }).join("")}</svg>`}
+      <ul class="rischi${nessuna ? " nessuno" : ""}">${rischi.map(([r, l]) => `<li><svg width="34" height="34" viewBox="0 0 30 30" class="ic" stroke-width="2.600" aria-hidden="true">${RISCHI[r]?.[1] || ""}</svg><span><b>${RISCHI[r]?.[0] || cap(r)}${l !== lv ? `, ${ALLERTA[l].nome}` : ""}</b><span>${RISCHI[r]?.[2][l] || ""}</span></span></li>`).join("") || `<li><span>${uscito[g] ? `La Protezione Civile non segnala rischi in questa zona${nessuna ? "" : ` ${g}`}.` : `Il bollettino per ${g} esce nel primo pomeriggio.`}</span></li>`}</ul>
       ${lv ? `<h2>Cosa fare</h2><ul class="fare"><li>Evita i sottopassi e le strade che si allagano</li><li>Stai lontano da fiumi e canali</li>${rischi.some(([r]) => r === "temporali") ? "<li>Con i fulmini resta al chiuso, lontano dagli alberi</li>" : ""}${lv >= 2 ? "<li>Non scendere in cantine e garage</li><li>Se puoi, rimanda i viaggi</li>" : ""}<li>Segui gli avvisi del tuo comune</li></ul>` : ""}
-      <a class="scuro-b" href="${esc(A.link)}" target="_blank" rel="noopener">Bollettino della Protezione Civile</a><p class="piccolo">Zona ${esc(z.nome)}. ${esc(A.nome)}.</p></div></section>`;
+      <a class="scuro-b" href="${esc(A.link)}" target="_blank" rel="noopener">Bollettino della Protezione Civile</a><p class="piccolo">${z ? `Zona ${esc(z.nome)}. ` : ""}${esc(A.nome)}.</p></div></section>`;
     root.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { g = b.dataset.g; pagina(); }));
     const box = root.querySelector(".al-carta"), [geo, Z] = await Promise.all([geoP, zoneP]);
     if (!box.isConnected) return;
@@ -614,6 +627,6 @@ window.Ventaglio = {
   luoghi(root) { this.chiudi(); return luoghi(root); },
   chiudi() { if (V.fine) { const f = V.fine; V.fine = null; f(); } },
   // per le storie da condividere
-  parti: { ic, oreDa, giorni, fasceGiorno, pezzi, simbolo, cielo, cieloDi, iconaGiorno, nomeGiorno, pioggiaDi, geoItalia, xyItalia, nome, stato, cieloGiorno, nevoso, gradi, NUVOLA, lim, rgb, BLUP, istante },
+  parti: { ventaglietto, ic, oreDa, giorni, fasceGiorno, pezzi, simbolo, cielo, cieloDi, iconaGiorno, nomeGiorno, pioggiaDi, geoItalia, xyItalia, nome, stato, cieloGiorno, nevoso, gradi, NUVOLA, lim, rgb, BLUP, istante },
 };
 })();

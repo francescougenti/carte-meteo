@@ -2,7 +2,7 @@
 
     data/pioggia/icon-eu.json     mm in 3 ore, dai valori orari di ICON-EU (primi tre giorni, ore italiane 0, 3, 6...)
     data/pioggia/ecmwf.json       mm in 3 ore, da ECMWF IFS (fino a sei giorni)
-    data/pioggia/ecmwf-ens.json   quanti scenari su 100 portano almeno 1 mm in 6 ore (per i giorni incerti)
+    data/pioggia/ecmwf-ens.json   quanti scenari su 100 portano almeno 0,5 mm in 6 ore (per i giorni incerti), come le fasce dei comuni
 
 Ogni file: {"run", "tipo", "soglie", "tempi": [[inizio, fine], ...], "forme": [[una forma per soglia], ...]}
 Con i mm anche "giorni": {data: forme} e "soglie_giorno", il totale dei giorni interi (per le storie da condividere).
@@ -19,6 +19,7 @@ from . import forme
 ROMA = ZoneInfo("Europe/Rome")
 MM = (0.3, 1, 3, 8)       # mm in 3 ore: debole ... forte
 PROB = (20, 40, 60, 80)   # scenari su 100
+SOGLIA = 0.5              # mm in 6 ore perché uno scenario conti (RAIN_PERIOD in citta.py)
 GIORNO = (1, 5, 10, 20)   # mm in un giorno
 iso = lambda t: t.strftime("%Y-%m-%dT%H:%MZ")  # noqa: E731
 
@@ -72,7 +73,7 @@ class Cumulate:
 
 
 class Scenari:
-    """Conta gli scenari con almeno 1 mm in 6 ore, scadenza per scadenza."""
+    """Conta gli scenari con pioggia nelle 6 ore, scadenza per scadenza: la soglia è quella delle fasce dei comuni."""
 
     def __init__(self, membri):
         self.prima, self.ora, self.p = {}, {}, []
@@ -89,7 +90,7 @@ class Scenari:
         zero = self.h0 is None and h == 6  # la prima scadenza parte da zero
         dati = [self.ora[m] - self.prima[m] for m in comuni] if comuni else list(self.ora.values()) if zero else []
         if len(dati) >= 0.6 * self.membri and (zero or h - self.h0 == 6):
-            self.p.append((h - 6, h, np.mean([d >= 1 for d in dati], axis=0) * 100))
+            self.p.append((h - 6, h, np.mean([d >= SOGLIA for d in dati], axis=0) * 100))
         self.prima, self.ora, self.h0 = self.ora, {}, h
 
     def scrivi(self, public, nome, run, log=print):

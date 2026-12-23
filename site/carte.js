@@ -120,15 +120,16 @@ function classi(C, ar) {  // la legenda tiene solo le classi viste finora
   if (["cape", "neve", "gust", "prec6", "preccum", "wind10", "jet250"].includes(C.id)) b = Math.max(b, a + 6);
   return [a, Math.min(b, C.liv.length)];
 }
-function legenda(C, ar, L = 350) {
+const largoLeg = () => lim(Math.round(($(".c-legenda")?.clientWidth || 390) - 40), 270, 420);  // le scritte restano grandi 13 px su ogni schermo
+function legenda(C, ar, L = largoLeg()) {
   const [a, b] = classi(C, ar), cl = C.col.slice(a, b + 1), w = L / cl.length, salto = { t850: 4, t500: 4, t2m: 4, z500: 12, mslp: 12, thetae850: 8 }[C.id] || 0, fine = L - 8.2 * C.unita.length; let ult = -99, o = "";
   cl.forEach((c, i) => { o += `<path d="M${f1(i * w)} 0H${f1((i + 1) * w + 0.3)}V10H${f1(i * w)}z" fill="${c}"/>`; });
   for (let i = a; i < b; i++) { const v = C.liv[i], t = v < 1000 ? String(v).replace(".", ",").replace("-", "−") : it(v), x = (i - a + 1) * w, q = 3.8 * t.length; if ((salto && v % salto) || x - q < ult + 9 || x + q > fine - 8 || x - q < -2) continue; o += `<text x="${f1(x)}" y="25" text-anchor="middle">${t}</text>`; ult = x + q; }
   return `<svg class="c-leg" viewBox="0 0 ${L} 28" role="img" aria-label="Legenda in ${esc(C.unita)}">${o}<text x="${L}" y="25" text-anchor="end" fill="${MUTO}">${C.unita}</text></svg>`;
 }
 function legendaDiff(C) {
-  const col = [...FREDDI].reverse().concat("#F3F6F8", "#F3F6F8", CALDI), w = 35, s = C.scarto;
-  return `<svg class="c-leg" viewBox="0 0 350 28" role="img" aria-label="Differenza in ${esc(C.unita)}">${col.map((c, i) => `<path d="M${i * w} 0h${w + 0.3}v10h-${w + 0.3}z" fill="${c}"/>`).join("")}${s ? [-4, -3, -2, -1, 0, 1, 2, 3].map((q) => `<text x="${(q + 5) * w}" y="25" text-anchor="middle">${q > 0 ? "+" : ""}${it(q * s)}</text>`).join("") : ""}<text x="350" y="25" text-anchor="end" fill="${MUTO}">${C.unita}</text></svg>`;
+  const col = [...FREDDI].reverse().concat("#F3F6F8", "#F3F6F8", CALDI), L = largoLeg(), w = L / 10, s = C.scarto;
+  return `<svg class="c-leg" viewBox="0 0 ${L} 28" role="img" aria-label="Differenza in ${esc(C.unita)}">${col.map((c, i) => `<path d="M${f1(i * w)} 0h${f1(w + 0.3)}v10h-${f1(w + 0.3)}z" fill="${c}"/>`).join("")}${s ? [-4, -3, -2, -1, 0, 1, 2, 3].map((q) => `<text x="${f1((q + 5) * w)}" y="25" text-anchor="middle">${q > 0 ? "+" : ""}${it(q * s)}</text>`).join("") : ""}<text x="${L}" y="25" text-anchor="end" fill="${MUTO}">${C.unita}</text></svg>`;
 }
 
 // ---------- pezzi comuni ----------
@@ -196,7 +197,7 @@ async function disegnaCarta() {
   let D = null; try { D = await prepara(mid, A.id, C.id, t); } catch (e) { if (giro === S.giro) box.innerHTML = guasto(navigator.onLine === false ? "Sei offline: questa carta non è tra quelle già scaricate." : undefined); return; }
   if (giro !== S.giro || !box.isConnected) return;
   if (!D) { box.innerHTML = guasto("Questa carta non c’è per quest’ora."); return; }
-  S.D = D; const u = Math.max(0.5, Math.min(1, 480 / (box.clientWidth || W)));
+  S.D = D; const larga = box.clientWidth || W, u = larga < 480 ? Math.max(1, W / larga) : Math.max(0.5, 480 / larga);
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${C.nome}, ${A.nome}, ${quandoLungo(t)}`)}">${strati(D)}<g class="c-testi">${testiSVG(D, u)}</g><g id="cMira"></g></svg>`;
   $(".c-legenda").innerHTML = legenda(C, A.id); lettura(u);
   for (const d of [1, 2]) { const T = tempi(), n = T[T.indexOf(t) + d]; if (n) prepara(mid, A.id, C.id, n).catch(() => {}); }  // le due dopo, pronte
@@ -342,9 +343,9 @@ const MISURE = [["errore", "Media", "Errore medio, °C"], ["errore_max", "Massim
 function vistaVerifica() { S.root.innerHTML = `${testata()}<div class="c-stretta" id="cVer"><p class="c-nota">Scarico la verifica…</p></div>`; }
 async function disegnaVerifica() {
   const giro = ++S.giro; let V = null; try { V = S.V ||= await getJSON(`data/verifica/classifica.json?u=${Date.now()}`); } catch (e) { /* sotto */ } const box = $("#cVer"); if (giro !== S.giro || !box) return;
-  const I = V?.italia, GG = ["1", "3", "5"], N = [["ventaglio", "Ventaglio", "#FFFFFF"], ["icon-eu", "ICON-EU", BLU], ["ecmwf", "ECMWF", "#2F86DE"], ["gfs", "GFS", "#5FC3A8"], ["aifs", "AIFS, IA", GIALLO]].filter(([m]) => GG.some((g) => I?.[g]?.[m]));
+  const I = V?.italia, GG = ["1", "3", "5"], N = [["ventaglio", "Ventaglio", "#FFFFFF"], ["icon-eu", "ICON-EU", BLU], ["ecmwf", "ECMWF", "#4F9BEC"], ["gfs", "GFS", "#5FC3A8"], ["aifs", "AIFS, IA", GIALLO]].filter(([m]) => GG.some((g) => I?.[g]?.[m]));
   if (!N.length) { box.innerHTML = '<p class="c-nota">La verifica non è disponibile in questo momento.</p>'; return; }
-  const [k, , tit] = MISURE[S.ver], bias = k === "scarto", T = N.map(([m]) => GG.map((g) => I[g]?.[m]?.[k] ?? null)), tt = T.flat().filter((v) => v != null), mi = bias ? 0 : Math.min(...tt), ma = Math.max(...tt.map(Math.abs)), RA = ["#D6E9FB", "#A3CBF2", "#6DA7E3", "#3F7FC6", "#275C99"], n1 = (v) => (bias && v > 0 ? "+" : "") + it(v, 1);
+  const [k, , tit] = MISURE[S.ver], bias = k === "scarto", T = N.map(([m]) => GG.map((g) => I[g]?.[m]?.[k] ?? null)), tt = T.flat().filter((v) => v != null), mi = bias ? 0 : Math.min(...tt), ma = Math.max(...tt.map(Math.abs)), RA = ["#D6E9FB", "#A3CBF2", "#6DA7E3", "#3372B8", "#275C99"], n1 = (v) => (bias && v > 0 ? "+" : "") + it(v, 1);
   const ord = N.map((_, i) => i).sort((a, b) => Math.abs(T[a][0] ?? 99) - Math.abs(T[b][0] ?? 99)), cella = (v) => { if (v == null) return "<td>–</td>"; const q = Math.min(4, Math.floor(((Math.abs(v) - mi) / (ma - mi || 1)) * 4.999)); return `<td style="background:${RA[q]};color:${q < 3 ? INK : "#FFFFFF"}">${n1(v)}</td>`; };
   const L = Math.min(620, Math.max(320, box.clientWidth - 40)), b0 = bias ? Math.min(0, Math.floor(Math.min(...tt))) : Math.floor(mi), b1 = Math.max(b0 + 1, Math.ceil(Math.max(...tt))), Y = (v) => 140 - ((v - b0) / (b1 - b0)) * 128, X = (j) => 34 + ((L - 126) / 2) * j;
   const fine = ord.map((i) => { const p = T[i].map((v, j) => [j, v]).filter((q) => q[1] != null), u = p[p.length - 1]; return { i, p, x: X(u[0]) + 8, y: Y(u[1]) + 4 }; }).sort((a, b) => a.y - b.y);
@@ -353,7 +354,7 @@ async function disegnaVerifica() {
   box.innerHTML = `<div class="c-tit"><h2>${tit}</h2><p>${bias ? "Con il più prevede troppo caldo, con il meno troppo freddo" : "Quanto sbaglia in media: più basso è meglio"}</p></div>${segmenti("Misura", MISURE.map((x, i) => [String(i), x[1]]), String(S.ver), "misura")}
     <table class="c-calore"><thead><tr><th scope="col">Modello</th><th scope="col">a 1 giorno</th><th scope="col">a 3 giorni</th><th scope="col">a 5 giorni</th></tr></thead><tbody>${ord.map((i) => `<tr><th scope="row">${N[i][1]}</th>${T[i].map(cella).join("")}</tr>`).join("")}</tbody></table>
     <h2 class="c-h2">Come cambia con la distanza</h2><div class="c-graf"><svg width="${L}" height="168" viewBox="0 0 ${L} 168" role="img" aria-label="La misura scelta a uno, tre e cinque giorni">${tac.map((v) => `<path d="M30 ${f1(Y(v))}H${X(2)}" stroke="${LIN}"/><text x="22" y="${f1(Y(v) + 4)}" text-anchor="end" class="g-n">${it(v)}</text>`).join("")}${fine.map((q) => `<path d="M${q.p.map(([j, v]) => `${f1(X(j))} ${f1(Y(v))}`).join("L")}" fill="none" stroke="${N[q.i][2]}" stroke-width="${N[q.i][0] === "ventaglio" ? 4 : 2.4}" stroke-linejoin="round" stroke-linecap="round"/><text x="${f1(q.x)}" y="${f1(q.y)}" class="g-g" style="fill:${N[q.i][2]}">${N[q.i][1]}</text>`).join("")}<text x="34" y="164" class="g-g">1 giorno</text><text x="${X(1)}" y="164" text-anchor="middle" class="g-g">3 giorni</text><text x="${X(2)}" y="164" text-anchor="middle" class="g-g">5 giorni</text></svg></div>
-    <p class="c-nota">${Object.keys(V.stazioni || {}).length} aeroporti, dal ${D(V.dal)} al ${D(V.al)}. Giornate confrontate: ${gd[0]} a un giorno, ${gd[1]} a tre, ${gd[2]} a cinque. <a href="#ia-contro-fisica">La classifica vicino a te</a></p>`;
+    <p class="c-nota">${Object.keys(V.stazioni || {}).length} aeroporti, dal ${D(V.dal)} al ${D(V.al)}. Giornate confrontate: ${gd[0]} a un giorno, ${gd[1]} a tre, ${gd[2]} a cinque. <a href="#ia-contro-fisica">Aeroporto per aeroporto</a></p>`;
 }
 
 // ---------- l'immagine da condividere ----------

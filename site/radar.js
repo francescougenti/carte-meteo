@@ -73,7 +73,7 @@ function dati(s) {
   if (!box) return;
   if (!s) { box.innerHTML = '<p class="r-vuoto">Tocca un simbolo per i suoi dati.</p>'; return; }
   const place = R.place, d = place && place.lat != null ? kmTo(place, s) : null, ora = s.ora ? fTime.format(new Date(s.ora.replace("Z", ":00Z"))) : "";
-  box.innerHTML = `<div class="r-st"><div><b>${esc(s.nome)}</b><span>${[d != null && d < 60 ? `a ${d < 1 ? "meno di 1" : Math.round(d)} km da ${esc(place.nome)}` : s.quota != null ? `${Math.round(s.quota)} metri di quota` : "", ora && `alle ${ora}`].filter(Boolean).join(", ")}</span></div><strong>${num1(s.t)}°</strong></div>
+  box.innerHTML = `<div class="r-st"><div><b>${esc(Citta.stationTitle(s.nome))}</b><span>${[d != null && d < 60 ? `a ${d < 1 ? "meno di 1" : Math.round(d)} km da ${esc(place.nome)}` : s.quota != null ? `${Math.round(s.quota)} metri di quota` : "", ora && `alle ${ora}`].filter(Boolean).join(", ")}</span></div><strong>${num1(s.t)}°</strong></div>
     <dl class="r-voci"><div><dt>Umidità</dt><dd>${s.umidita == null ? "–" : `${Math.round(s.umidita)}%`}</dd></div><div><dt>Vento</dt><dd>${s.vento == null ? "–" : `${Math.round(s.vento)} km/h`}</dd></div><div><dt>Pioggia di oggi</dt><dd>${s.pioggia_oggi == null ? "–" : `${num1(s.pioggia_oggi)} mm`}</dd></div></dl>
     <p class="r-fonte">Rete MeteoNetwork, misure controllate da Ventaglio.</p>`;
 }
@@ -193,7 +193,7 @@ window.Radar = {
     baseLayers();
     if (place && place.lat != null) {
       L.circleMarker([place.lat, place.lon], { radius: 6, weight: 2.5, color: "#fff", fillColor: "#C8102E", fillOpacity: 1, pane: "labels" })
-        .addTo(R.map).bindTooltip(esc(place.nome), { permanent: true, direction: "right", offset: [8, 0], className: "r-tip" });
+        .addTo(R.map).bindTooltip(esc(place.nome), { permanent: true, direction: place.nome.length > 14 ? "bottom" : "right", offset: place.nome.length > 14 ? [0, 8] : [8, 0], className: "r-tip" });
     }
     if (!navigator.onLine) { msg.hidden = false; msg.textContent = "Sei offline: la mappa ha bisogno della connessione."; }
     if (vista === "radar") {
@@ -235,7 +235,7 @@ window.Radar = {
       const m = new Station([s.lat, s.lon], { renderer, pane: "stations" });
       m.s = s;
       m.on("click", () => scegli(m));
-      if (!touch) m.bindTooltip(esc(s.nome), { direction: "top", offset: [0, -14] });
+      if (!touch) m.bindTooltip(esc(Citta.stationTitle(s.nome)), { direction: "top", offset: [0, -14] });
       m.addTo(R.stLayer);
       const q = place && place.lat != null ? kmTo(place, s) : null;
       if (q != null && q < 40 && (!vicina || q < vicina.q)) vicina = { q, m };

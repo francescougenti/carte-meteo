@@ -132,8 +132,9 @@ class Sito(unittest.TestCase):
     def test_giorni_e_carta_della_pioggia(self):
         """Dai giorni si apre il dettaglio; la carta "dove piove" c'è solo nei giorni di pioggia."""
         p = self.page("#giorni/ostuni")
-        self.assertEqual(p.locator('#vista a[href^="#giorno/"]').count(), 9)  # più oggi, che porta a Oggi
-        giorni = p.evaluate("Citta.previsione('ostuni').then((r) => (r.data || r).giorni.map((d) => [d.data, d.pioggia ? d.pioggia.p : 0]))")
+        giorni = p.evaluate("Citta.previsione('ostuni').then((r) => (r.data || r).giorni.map((d) => [d.data, d.pioggia ? d.pioggia.p : 0]).filter(([d]) => d >= Citta.h.romeDate()))")
+        self.assertGreaterEqual(len(giorni), 9)  # poco dopo mezzanotte i dati di prova cominciano da ieri
+        self.assertEqual(p.locator('#vista a[href^="#giorno/"]').count(), len(giorni))
         asciutto, bagnato = [next((d for d, q in giorni[:6] if cond(q)), None) for cond in (lambda q: q < 10, lambda q: q >= 60)]
         for iso, attesa in ((bagnato, 1), (asciutto, 0)):
             if iso:
@@ -151,6 +152,46 @@ class Sito(unittest.TestCase):
         p.wait_for_function("document.querySelector('#vista').innerText.includes('Cosa fare')")
         self.assertIn("Zona di prova", p.inner_text("#vista"))
         self.assertEqual(self.page("#citta/milano").locator('#vista a[href^="#allerta"]').count(), 0)
+
+    def test_nessuna_allerta(self):
+        """Dove non c'è allerta la pagina lo dice e mostra comunque la carta."""
+        p = self.page("#allerta/milano")
+        p.wait_for_function("document.querySelector('#vista h1')")
+        self.assertIn("Nessuna", p.inner_text("#vista h1"))
+        self.assertEqual(self.errors, [])
+
+    def test_neve_e_piste(self):
+        """L'elenco dei comprensori: prima gli aperti, poi tutti; toccandone uno si apre proprio quello."""
+        p = self.page("#neve")
+        p.wait_for_selector(".sk-lista a")
+        aperti = p.locator(".sk-lista a").count()
+        p.locator('[data-tutti="1"]').click()
+        self.assertGreaterEqual(p.locator(".sk-lista a").count(), aperti)
+        riga = p.locator(".sk-lista a").first
+        nome = riga.locator("b").inner_text()
+        riga.click()
+        p.wait_for_selector(".n-monte h1")
+        self.assertEqual(p.inner_text(".n-monte h1"), nome)
+        self.assertEqual(self.errors, [])
+
+    def test_come_funziona(self):
+        p = self.page("#come-funziona/fonti")
+        p.wait_for_selector("#cf-fonti[open]")
+        self.assertIn("GeoNames", p.inner_text("#cf-fonti"))
+        self.assertGreaterEqual(p.locator(".info details").count(), 8)
+
+    def test_oggi_scritte_libere(self):
+        """Sole, nuvole e pioggia non passano mai sopra o sotto le scritte e i pulsanti di Oggi."""
+        for id in ("ostuni", "brindisi", "milano"):
+            p = self.page(f"#citta/{id}")
+            p.wait_for_selector(".s-nubi path")
+            p.wait_for_timeout(400)
+            urti = p.evaluate("""() => {
+              const vis = (e) => +(e.getAttribute("fill-opacity") ?? e.getAttribute("stroke-opacity") ?? 1) > 0.05;
+              const A = [...document.querySelectorAll(".s-sole,.s-nubi path,.s-acqua")].filter(vis).map((e) => e.getBoundingClientRect());
+              const T = [...document.querySelectorAll(".o-frase,.o-azioni a,.o-estremi")].map((e) => e.getBoundingClientRect());
+              return T.flatMap((t) => A.filter((a) => a.left < t.right && a.right > t.left && a.top < t.bottom - 1 && a.bottom > t.top).map((a) => [t.bottom, a.top])); }""")
+            self.assertEqual(urti, [], id)
 
     def test_condividi(self):
         p = self.page("#condividi/ostuni")

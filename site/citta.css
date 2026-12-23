@@ -11,23 +11,14 @@
 .wx .i-drop{stroke:var(--rain);stroke-width:1.8;stroke-linecap:round}
 .wx .i-flake path{stroke:var(--min);stroke-width:1.3;stroke-linecap:round}
 .wx .i-bolt{fill:var(--sun);stroke:var(--ink);stroke-width:.6;stroke-linejoin:round}
-.fan{flex:none;overflow:visible;vertical-align:-3px}
-.fan .fan-rib,.fan .fan-arc{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.fan .fan-arc{stroke-width:1.5}
-.fan .fan-p0{fill:var(--fan-a)}
-.fan .fan-p1{fill:var(--fan-b)}
-.fan .fan-pin{fill:var(--bassa)}
 /* i tre ventagli */
 .fans{display:flex;gap:6px 18px;margin:0}
-.fans figure{margin:0;display:grid;justify-items:center;gap:6px;text-align:center}
-.fans figcaption{font-size:13px;color:var(--muted);line-height:1.2}
-.fans figcaption b{display:block;color:var(--ink);font-size:15px;font-variation-settings:"wdth" 88}
+.fans figure{margin:0;display:grid;grid-template-rows:72px auto;justify-items:center;align-items:end;gap:10px;text-align:center}
+.fans figcaption{align-self:start}
+.fans figcaption{font-size:14px;color:var(--muted);line-height:1.25}
+.fans figcaption b{display:block;color:var(--ink);font-size:17px}
 /* preferiti */
 /* prima visita: perché Ventaglio */
-.changes{margin:12px 0 0;padding:12px 18px;border-radius:14px;background:var(--tint);border:1px solid var(--rule)}
-.changes h2{font-size:15px;margin:0 0 4px!important;font-variation-settings:"wdth" 90}
-.changes ul{margin:0;padding-left:18px}
-.changes li{margin:2px 0}
 /* ---------- il ventaglio dei prossimi giorni ---------- */
 .line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .line-max{stroke:var(--max)}
@@ -70,46 +61,30 @@
 .h-axis{stroke:var(--rule)}
 .h-rain{fill:var(--rain);opacity:.55}
 .h-tick{fill:var(--muted);font-size:13px;font-family:var(--font)}
-/* ---------- come funziona ---------- */
-.info{max-width:70ch;padding:18px 0 10px}
-.info h1{font-size:clamp(34px,6vw,56px);line-height:1;letter-spacing:-.01em;font-variation-settings:"wdth" 112;margin-bottom:12px!important}
-.info h2{font-size:20px;margin:26px 0 6px!important;font-variation-settings:"wdth" 90}
-.info p{line-height:1.6;margin:0 0 10px}
 @media (max-width:820px){
   .h-strip{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)}
   .h-strip li{width:48px}
 }
 /* ---------- IA contro fisica ---------- */
-.rankpage{max-width:780px}
-.lead-tabs{display:inline-flex;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden;margin:14px 0 4px}
-.lead-tabs button{border:0;background:var(--panel);color:var(--ink);padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
-.lead-tabs button+button{border-left:1.5px solid var(--ink)}
-.lead-tabs button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-.rank{list-style:none;margin:10px 0 6px;padding:0;display:grid;gap:8px}
-.rank li{display:grid;grid-template-columns:minmax(120px,190px) 1fr 54px;gap:4px 12px;align-items:center;background:var(--panel);
-  border:1px solid var(--rule);border-radius:8px;padding:10px 14px}
-.r-name{font-weight:700;line-height:1.15}
-.r-name small{display:block;font-weight:400;color:var(--muted);font-size:13px}
-.r-bar{height:12px;background:var(--tint);border-radius:6px;overflow:hidden}
-.r-bar i{display:block;height:100%;background:var(--muted);border-radius:6px}
+.rankpage .seg{margin:18px 0 0}
+.rank{list-style:none;margin:8px 0 6px;padding:0;border-top:2px solid var(--ink)}
+.rank li{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--rule)}
+.r-name{font-size:17px;font-weight:700;line-height:1.25}
+.r-name small{display:block;font-weight:500;color:var(--muted);font-size:14px}
+.r-bar{grid-column:1/-1;grid-row:2;height:12px;background:var(--campo)}
+.r-bar i{display:block;height:100%;background:var(--rule-strong)}
 .rank li.ia .r-bar i{background:var(--alta)}
-.rank li.ia .r-name{color:var(--alta)}
-.rank li.mix{border-color:var(--ink);border-width:1.5px}
-.rank li.mix .r-bar i{background:var(--bassa)}
-.r-val{font-weight:700;font-size:18px;text-align:right;font-variation-settings:"wdth" 80}
-.r-note{grid-column:1/-1;font-size:13.5px;color:var(--muted)}
+.rank li.mix .r-bar i{background:#C8102E}
+.r-val{font-weight:700;font-size:24px;line-height:1;text-align:right;font-stretch:85%}
+.r-note{grid-column:1/-1;font-size:15px;line-height:1.4;color:var(--muted)}
 .r-note:empty{display:none}
-.tag-ia{font-size:13px;font-weight:700;color:var(--alta);border:1px solid var(--alta);border-radius:4px;padding:0 4px;margin-left:4px}
-.st-t{max-width:none;margin-top:8px}
+.st-t small{display:block;white-space:nowrap;font-size:13px;line-height:1.3;font-weight:500;color:var(--muted)}
+.st-t.tab th,.st-t.tab td{padding:9px 0 9px 10px;vertical-align:middle;line-height:1.25}
+.st-t.tab tr>:first-child{padding-left:0}
+.st-t.tab thead th{padding-bottom:8px}
 .st-t tr.focus{background:var(--sel)}
 #rankBox h3{margin-top:22px!important}
-@media (max-width:600px){
-  .rank li{grid-template-columns:1fr 48px}
-  .r-bar{grid-column:1/-1;grid-row:2}
-  .lead-tabs button{padding:8px 10px}
-}
 /* ---------- radar ---------- */
-.info .fans{margin:8px 0 14px}
 /* ---------- mare ---------- */
 .h-strip.sea li{grid-template-rows:20px 34px 34px 30px 18px 18px}
 .h-s{font-size:13px;font-weight:600;color:var(--sea);font-variation-settings:"wdth" 85}
@@ -117,25 +92,6 @@
 .mountain{margin:22px 0 0}
 .mountain .h-head a{font-size:14px;font-weight:600}
 .mountain .facts{margin-top:4px}
-.ski-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
-.ski{background:var(--panel);border:1px solid var(--rule);border-left:5px solid var(--rule-strong);border-radius:12px;padding:10px 14px}
-.ski.s-open{border-left-color:var(--ok)}
-.ski.s-closed{border-left-color:var(--muted)}
-.sk-head{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap}
-.sk-head b{font-size:16.5px;font-variation-settings:"wdth" 92}
-.sk-state{font-size:13px;font-weight:700;color:var(--muted)}
-.s-open .sk-state{color:var(--ok)}
-.sk-fc{font-size:13.5px;margin-left:auto;font-weight:600}
-.ski p{margin:4px 0 0;font-size:14.5px;line-height:1.4}
-.sk-av{display:inline-block;margin-left:4px;padding:0 6px;border-radius:4px;font-size:13px;font-weight:700;background:var(--av);color:#13283D}
-.av-1{--av:#CCFF66}
-.av-2{--av:#FFFF00}
-.av-3{--av:#FF9900}
-.av-4{--av:#FF0000}
-.av-5{--av:#FF0000}
-.av-4,.av-5{color:#fff}
-.skipage{max-width:860px}
-.ski-reg h2{margin-top:22px!important}
 /* ---------- centralina, webcam, condivisione ---------- */
 .st-i{flex:none;margin-top:1px;fill:none;stroke:var(--muted);stroke-width:1.9;stroke-linecap:round}
 .st-i .f{fill:var(--muted);stroke:none}
@@ -184,9 +140,7 @@
 .st-pop .facts dd{font-size:14px}
 .st-pop .sd-src{margin-top:8px;font-size:13px}
 /* ---------- quanto sono freschi i dati ---------- */
-.stato{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.stato li{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:9px 12px;font-size:14px;line-height:1.35}
-.stato b{display:block}
-.stato span{color:var(--muted)}
-.stato .late{border-color:var(--bassa)}
+.stato{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--rule)}
+.stato li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule)}
+.stato span{color:var(--muted);text-align:right}
 .stato .late span{color:var(--bassa);font-weight:600}

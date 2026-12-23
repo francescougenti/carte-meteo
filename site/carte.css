@@ -4,6 +4,7 @@ body.lab{background:#0F2336}
 :where(#lab button){font-family:inherit;color:inherit;cursor:pointer}
 :where(#lab p,#lab h1,#lab h2){margin:0}
 .lab footer{background:none;color:#B9C8D6}
+.lab footer a{color:#8CC2F5}
 #lab .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #lab .ic{flex:none}
 #lab a{color:#8CC2F5}
@@ -125,7 +126,7 @@ body.lab{background:#0F2336}
 .c-graf input{position:absolute;top:0;margin:0;opacity:0;cursor:ew-resize}
 .c-graf:focus-within svg{outline:2px solid #7DBBF0;outline-offset:2px}
 .g-t{font-size:13px;font-weight:700;fill:#FFFFFF}
-.g-n{font-size:12px;font-weight:600;fill:#B9C8D6}
+.g-n{font-size:13px;font-stretch:82%;font-weight:600;fill:#B9C8D6}
 .g-g{font-size:13px;font-weight:700;fill:#FFFFFF;stroke:#0F2336;stroke-width:4px;paint-order:stroke;stroke-linejoin:round}
 .c-voci{display:flex;flex-wrap:wrap;gap:4px 16px;padding:6px 20px 0;font-size:13px;line-height:1.5;font-weight:600}
 .c-voci>span{display:inline-flex;align-items:center;gap:6px}

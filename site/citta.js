@@ -48,7 +48,7 @@ const dateObj = (iso) => new Date(iso + "T12:00:00Z");
 function whenText(t) {
   const d = romeDate(t), today = romeDate();
   const day = d === today ? "oggi" : d === addDays(today, -1) ? "ieri" : fWeek.format(dateObj(d));
-  return `${day} alle ${fClock.format(new Date(t))}`;
+  return `${day} alle ${fClock.format(new Date(t)).replace(/^0/, "")}`;
 }
 function dayName(iso, today = romeDate()) {
   if (iso === today) return "oggi";
@@ -104,28 +104,6 @@ function icon(code, size = 28, night = false) {
   }[code] || CLOUD();
   return `<svg class="wx" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${body}</svg>`;
 }
-/** Ventaglio più o meno aperto: lo stato della previsione (anche il logo usa questa forma). */
-function fan(state, size = 18) {
-  const open = { deciso: 20, quasi: 40, aperto: 64 }[state] || 40;
-  const ribs = state === "deciso" ? 3 : state === "quasi" ? 4 : 5;
-  const cx = 12, cy = 20, L = 15;
-  const pts = [];
-  for (let k = 0; k < ribs; k++) {
-    const a = ((-90 - open + (2 * open * k) / (ribs - 1)) * Math.PI) / 180;
-    pts.push([cx + L * Math.cos(a), cy + L * Math.sin(a)]);
-  }
-  const f = (n) => n.toFixed(1);
-  let pleats = "", ribsD = "";
-  for (let k = 0; k < ribs - 1; k++) {
-    const [a, b] = [pts[k], pts[k + 1]];
-    pleats += `<path d="M${cx} ${cy}L${f(a[0])} ${f(a[1])}A${L} ${L} 0 0 1 ${f(b[0])} ${f(b[1])}z" class="fan-p${k % 2}"/>`;
-  }
-  for (const [x, y] of pts) ribsD += `M${cx} ${cy}L${f(x)} ${f(y)}`;
-  const [a0, a1] = [pts[0], pts[pts.length - 1]];
-  const arc = `M${f(a0[0])} ${f(a0[1])}A${L} ${L} 0 0 1 ${f(a1[0])} ${f(a1[1])}`;
-  return `<svg class="fan fan-${state}" viewBox="-3 3 30 19" width="${size}" height="${f((size * 19) / 30)}" aria-hidden="true">${pleats}<path d="${arc}" class="fan-arc"/><path d="${ribsD}" class="fan-rib"/><circle cx="${cx}" cy="${cy}" r="1.8" class="fan-pin"/></svg>`;
-}
-
 // ---------- vento ----------
 const ROSE = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 /** Da dove viene il vento, con le lettere: N, NE, E, SE, S, SO, O, NO. */
@@ -162,22 +140,20 @@ async function loadSki() {
   }
   return C.ski;
 }
-const nearSki = (p, maxKm = 25) => (C.ski ? C.ski.comprensori.map((r) => ({ r, d: km(p, r) })).filter((x) => x.d <= maxKm).sort((a, b) => a.d - b.d) : []);
+const pick = (p, x) => (C.skiPick && C.skiPick.id === x.r.id && C.skiPick.place === p.id ? 1 : 0);
+const nearSki = (p, maxKm = 25) => (C.ski ? C.ski.comprensori.map((r) => ({ r, d: km(p, r) })).filter((x) => x.d <= maxKm)
+  .sort((a, b) => pick(p, b) - pick(p, a) || a.d - b.d) : []);  // per primo quello toccato nell'elenco, poi il più vicino
 const isMountain = (data) => (data.alt != null && data.alt >= 700) || nearSki(data).length > 0;
-const SKI_STATE = { open: "Aperto", closed: "Chiuso", no_report: "Senza bollettino" };
-const cm = (v) => (v == null ? "–" : `${num(v)} cm`);
-function skiRow(r, extra = "") {
-  const parts = [];
-  if (r.impianti && r.impianti[1]) parts.push(`impianti ${r.impianti[0] ?? "–"} su ${r.impianti[1]}`);
-  if (r.km && r.km[1]) parts.push(`piste ${num(r.km[0] ?? 0)} km su ${num(r.km[1])}`);
-  else if (r.piste && r.piste[1]) parts.push(`piste ${r.piste[0] ?? "–"} su ${r.piste[1]}`);
-  const snow = r.neve || [];
-  const snowTxt = snow[0] != null || snow[1] != null
-    ? `neve ${snow[0] != null ? cm(snow[0]) + " a valle" : ""}${snow[0] != null && snow[1] != null ? ", " : ""}${snow[1] != null ? cm(snow[1]) + " in quota" : ""}${snow[2] ? `, ${cm(snow[2])} fresca` : ""}` : "";
-  return `<li class="ski s-${r.stato}">
-    <div class="sk-head"><b>${esc(r.nome)}</b><span class="sk-state">${SKI_STATE[r.stato] || r.stato}</span>${extra}</div>
-    <p>${esc([parts.join(", "), snowTxt].filter(Boolean).join(". ")) || "Nessun dato pubblicato dal comprensorio."}${r.valanghe ? ` <span class="sk-av av-${r.valanghe}">Valanghe: ${r.valanghe} ${AVALANCHE[r.valanghe]}</span>` : ""}</p>
-  </li>`;
+const REGIONE = { "Südtirol": "Alto Adige" };
+/** Un comprensorio nell'elenco: nome, impianti e piste aperti, neve in cima. Toccandolo si apre la sua pagina. */
+function skiRow(r) {
+  const parts = [], snow = r.neve || [], m = r.modello || {}, top = snow[1] ?? m.cima;
+  if (r.impianti && r.impianti[1]) parts.push(r.impianti[0] == null ? `${r.impianti[1]} impianti` : `impianti ${r.impianti[0]} su ${r.impianti[1]}`);
+  if (r.km && r.km[0] && r.km[1]) parts.push(`${num(r.km[0])} km su ${num(r.km[1])}`);
+  else if (r.piste && r.piste[1]) parts.push(r.piste[0] == null ? `${r.piste[1]} piste` : `piste ${r.piste[0]} su ${r.piste[1]}`);
+  const text = r.stato === "closed" ? "Chiuso" : r.stato === "open" ? cap(parts.join(", ")) || "Aperto" : "Nessun bollettino oggi";
+  return `<li class="s-${esc(r.stato)}"><a href="#neve/${esc(r.comune)}" data-ski="${esc(r.id)}"><span><b>${esc(r.nome)}</b><span>${esc(text)}</span></span>${top ? `<strong>${num(top)} cm<small>in cima</small></strong>` : ""}
+    <svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.6" aria-hidden="true"><path d="M9.500 5L16 12L9.500 19"/></svg></a></li>`;
 }
 /** Il riquadro "In montagna" del giorno scelto: neve prevista, zero termico, temperatura e vento in quota, piste vicine. */
 function mountainBlock(d, data) {
@@ -197,28 +173,24 @@ function mountainBlock(d, data) {
     if (q.vento != null) rows.push(["Vento in quota", `${windFrom(q.dir)} ${num(q.vento)} km/h`.trim()]);
   }
   return `<div class="mountain"><h3>In montagna</h3>
-    <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-    <p class="h-note">La neve prevista è indicativa: circa 1 cm per ogni millimetro di pioggia.</p></div>`;
+    <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${rows.some(([k]) => k.startsWith("Neve fresca")) ? '<p class="h-note">La neve prevista è indicativa: circa 1 cm per ogni millimetro di pioggia.</p>' : ""}</div>`;
 }
 
 function skiPage() {
   const S = C.ski;
-  if (!S) return `<article class="info"><h1>Neve e piste</h1><p class="note">I dati dei comprensori non sono ancora disponibili: arrivano con il prossimo aggiornamento.</p></article>`;
-  const t = S.totale || {};
-  const byReg = new Map();
-  for (const r of S.comprensori) { const k = r.regione || "Altro"; if (!byReg.has(k)) byReg.set(k, []); byReg.get(k).push(r); }
-  const regs = [...byReg.keys()].sort((a, b) => a.localeCompare(b, "it"));
-  const lists = regs.map((g) => `<section class="ski-reg"><h2>${esc(g)}</h2><ul class="ski-list">${byReg.get(g)
-    .sort((a, b) => (a.stato === "open" ? 0 : 1) - (b.stato === "open" ? 0 : 1) || a.nome.localeCompare(b.nome, "it"))
-    .map((r) => skiRow(r, `<a class="sk-fc" href="#citta/${esc(r.comune)}">Previsione per ${esc(r.comune_nome)}</a>`)).join("")}</ul></section>`).join("");
-  const when = S.fonte_aggiornata ? whenText(Date.parse(S.fonte_aggiornata)) : "";
-  return `<article class="info skipage">
-    <h1>Neve e piste</h1>
-    <p class="lede">Oggi in Italia sono aperti <b>${t.aperti} comprensori su ${t.comprensori}</b>${t.impianti ? `, con ${num(t.impianti[0])} impianti su ${num(t.impianti[1])}` : ""}${t.km && t.km[1] ? ` e ${num(t.km[0])} km di piste su ${num(t.km[1])}` : ""}.</p>
-    <p class="muted">Dai bollettini dei comprensori e degli enti turistici, raccolti due volte al giorno da <a href="${esc(S.link)}" target="_blank" rel="noopener">LiftRadar</a>${when ? `; aggiornati ${esc(when)}` : ""}.
-      Alcuni comprensori non pubblicano un bollettino. Il pericolo valanghe è quello dei bollettini AINEVA ed Euregio (1 debole, 5 molto forte).</p>
+  if (!S) return `<section class="vuota"><h1>Neve e piste</h1><p>I dati dei comprensori non sono ancora arrivati. Riprova tra qualche minuto.</p></section>`;
+  const t = S.totale || {}, all = C.skiAll === true, byReg = new Map();
+  for (const r of S.comprensori) { const k = REGIONE[r.regione] || r.regione || "Altro"; if (!byReg.has(k)) byReg.set(k, []); byReg.get(k).push(r); }
+  const lists = [...byReg.keys()].sort((a, b) => a.localeCompare(b, "it")).map((g) => {
+    const L = byReg.get(g).sort((a, b) => (a.stato === "open" ? 0 : 1) - (b.stato === "open" ? 0 : 1) || a.nome.localeCompare(b.nome, "it")), open = L.filter((r) => r.stato === "open"), show = all ? L : open;
+    return show.length ? `<section><div class="sk-reg"><h2>${esc(g)}</h2><span>${open.length} apert${open.length === 1 ? "o" : "i"} su ${L.length}</span></div><ul class="sk-lista">${show.map(skiRow).join("")}</ul></section>` : "";
+  }).join("");
+  const when = S.fonte_aggiornata ? whenText(Date.parse(S.fonte_aggiornata)) : "", tot = (v, name) => (v && v[1] ? `<div><dt>${name}</dt><dd>${num(v[0])} <small>su ${num(v[1])}</small></dd></div>` : "");
+  return `<section class="pag-sci"><header class="blu"><div class="colonna"><h1>Neve e piste</h1><p>${when ? `Bollettini di ${esc(when)}` : "Dai bollettini dei comprensori"}</p>
+      <dl>${tot([t.aperti, t.comprensori], "Comprensori aperti")}${tot(t.impianti, "Impianti")}${tot(t.km, "Km di piste")}</dl></div></header>
+    <div class="colonna"><div class="seg" role="group" aria-label="Comprensori da mostrare"><button type="button" data-tutti="0" aria-pressed="${!all}">Aperti</button><button type="button" data-tutti="1" aria-pressed="${all}">Tutti</button></div>
     ${lists}
-  </article>`;
+    <p class="piccolo">Dai bollettini dei comprensori e degli enti turistici, raccolti due volte al giorno da <a href="${esc(S.link)}" target="_blank" rel="noopener">LiftRadar</a>. Dove il comprensorio non dice quanta neve c’è, il numero è una stima dei modelli.</p></div></section>`;
 }
 
 // ---------- centralina MeteoNetwork più vicina ----------
@@ -243,7 +215,13 @@ function nearStations(data, maxKm = 15) {
     .sort((a, b) => a.d - b.d).slice(0, 3);
 }
 const med = (a) => { const v = a.filter((x) => x != null).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
-const dec1 = (v) => (v == null ? "–" : v.toFixed(1).replace(".", ",").replace(",0", ""));
+const dec1 = (v) => (v == null ? "–" : v.toFixed(1).replace(/^-0\.0$/, "0").replace(".", ",").replace(",0", "").replace("-", "−"));
+/** "Cisternino - Cisternino Pico" → "Cisternino, Pico": il comune una volta sola. */
+function stationTitle(n) {
+  const [town, ...rest] = String(n || "").trim().split(/\s+-\s*|\s*-\s+/), low = town.toLowerCase();
+  const more = rest.map((x) => (x.toLowerCase().startsWith(low) ? x.slice(town.length) : x).replace(/^[\s,.-]+|[\s,.]+$/g, "")).filter(Boolean);
+  return [town, ...more.map((x) => cap(x))].join(", ");
+}
 // simbolo della centralina: anemometro a coppette in cima al palo e capannina del termometro
 const STATION_PATH = `<path d="M12 6v14.5M8 20.5h8M5 6h14"/><circle class="f" cx="4.8" cy="6" r="2.3"/><circle class="f" cx="19.2" cy="6" r="2.3"/><rect class="f" x="8.3" y="10.3" width="7.4" height="5.8" rx="1.3"/>`;
 const STATION = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="st-i">${STATION_PATH}</svg>`;
@@ -265,7 +243,7 @@ function stationDetail(s, dist, from) {
   const ok = s.affidabilita == null ? "" : s.affidabilita >= 99 ? "Ha passato i controlli in tutte le ultime ore."
     : `Ha passato i controlli nel ${num(s.affidabilita)}% delle ultime ore.`;
   return `<div class="sd">
-    <p class="sd-where">${esc(where)}${when ? `${where ? ". " : ""}Misura delle ${esc(fClock.format(when))}` : ""}</p>
+    <p class="sd-where">${esc(where)}${when ? `${where ? ". " : ""}Misura delle ${esc(fClock.format(when).replace(/^0/, ""))}` : ""}</p>
     <div class="sd-body"><b class="sd-t">${dec1(s.t)}°</b>
       <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>
     <p class="sd-src">${ok ? `${esc(ok)} ` : ""}Rete di centraline MeteoNetwork, controllata più volte l'ora da Ventaglio.</p>
@@ -279,7 +257,7 @@ function stationsBlock(data) {
   if (!near.length) return "";
   const items = near.map(({ s, d }) => `<li><button type="button" class="stc" data-code="${esc(s.codice)}" data-d="${d.toFixed(2)}">
       <span class="stc-top">${STATION}<b>${dec1(s.t)}°</b></span>
-      <span class="stc-name">${esc(s.nome)}</span>
+      <span class="stc-name">${esc(stationTitle(s.nome))}</span>
       <span class="stc-meta">${d < 1 ? "meno di 1 km" : `${num(d)} km`}${s.quota != null ? `, ${num(s.quota)} m` : ""}</span>
     </button></li>`).join("");
   return `<section class="cams stations"><div class="h-head"><h3>Centraline vicine</h3><span class="sun">Tocca una centralina per vedere tutti i dati</span></div><ul class="st-grid">${items}</ul></section>`;
@@ -294,7 +272,7 @@ function openStation(s, dist, from) {
     dlg.querySelector(".cam-close").addEventListener("click", () => dlg.close());
     dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
   }
-  dlg.querySelector("h3").textContent = s.nome;
+  dlg.querySelector("h3").textContent = stationTitle(s.nome);
   dlg.querySelector(".st-dlg-body").innerHTML = stationDetail(s, dist, from);
   dlg.showModal();
 }
@@ -366,7 +344,7 @@ function alertOf(id, iso) {
     const risks = A.rischi.filter((r, i) => lv[i] === k).map((r) => RISK[r] || r);
     if (risks.length) parts.push(`${parts.length ? LEVEL[k] : "allerta " + LEVEL[k]} per ${listIt(risks)}`);
   }
-  return { level: max, text: parts.join(", "), zona: z.nome };
+  return { level: max, text: parts.join(", "), zona: z.nome, rischi: A.rischi.filter((x, i) => lv[i] === max) };
 }
 
 // ---------- cosa è cambiato ----------
@@ -496,7 +474,7 @@ function historyBlock(data, d) {
   };
   const bars = snaps.map((s, i) => (s[3] == null ? "" : `<rect x="${(x(ts[i]) - 2).toFixed(1)}" y="${(bot - (s[3] / 100) * 26).toFixed(1)}" width="4" height="${((s[3] / 100) * 26).toFixed(1)}" class="h-rain"/>`)).join("");
   const first = snaps[0], last = snaps[snaps.length - 1];
-  const ticks = [lo + 1, hi - 1].map((v) => `<text x="${padL - 6}" y="${(y(v) + 4).toFixed(1)}" class="h-tick" text-anchor="end">${Math.round(v)}°</text>`).join("");
+  const ticks = [lo + 1, hi - 1].map((v) => `<text x="${padL - 6}" y="${(y(v) + 4).toFixed(1)}" class="h-tick" text-anchor="end">${deg(v)}</text>`).join("");
   const svg = `<svg viewBox="0 0 ${W0} ${H0}" class="hist" role="img" aria-label="Come è cambiata la previsione">
     ${ticks}<line x1="${padL}" x2="${W0 - padR}" y1="${bot}" y2="${bot}" class="h-axis"/>${bars}${poly(2, "line line-max")}${poly(1, "line line-min")}
     <text x="${padL}" y="${H0}" class="h-tick">${esc(whenText(ts[0]))}</text>
@@ -679,11 +657,12 @@ function toggleFav(data) {
   store("preferiti", list.slice(-12));
   return isFav(data.id);
 }
-function fansExplain(cls = "") {
-  return `<div class="fans ${cls}">
-    <figure>${fan("deciso", 64)}<figcaption><b>Chiuso</b>previsione sicura</figcaption></figure>
-    <figure>${fan("quasi", 64)}<figcaption><b>Socchiuso</b>abbastanza sicura</figcaption></figure>
-    <figure>${fan("aperto", 64)}<figcaption><b>Aperto</b>ancora incerta</figcaption></figure>
+function fansExplain() {
+  const fan = (k) => window.Ventaglio.parti.ventaglietto(k, 92);
+  return `<div class="fans">
+    <figure>${fan("deciso")}<figcaption><b>Chiuso</b>previsione sicura</figcaption></figure>
+    <figure>${fan("quasi")}<figcaption><b>Socchiuso</b>abbastanza sicura</figcaption></figure>
+    <figure>${fan("aperto")}<figcaption><b>Aperto</b>ancora incerta</figcaption></figure>
   </div>`;
 }
 
@@ -700,75 +679,73 @@ function stateBlock(st) {
     const ago = h < 1 ? "meno di un'ora fa" : h < 48 ? `${Math.round(h) === 1 ? "un'ora" : `${Math.round(h)} ore`} fa` : `${Math.round(h / 24)} giorni fa`;
     return `<li class="${late ? "late" : ""}"><b>${esc(f.nome)}</b><span>${f.tipo === "modello" ? "corsa di " : ""}${ago}${late ? ", in ritardo" : ""}</span></li>`;
   }).join("");
-  return `<h2>Quanto sono freschi i dati</h2>
+  return `<h3>Quanto sono freschi i dati</h3>
     <p>L'ultimo arrivo di ogni fonte. I modelli escono ogni 6 o 12 ore e sono pronti alcune ore dopo la loro corsa. Se una fonte si ferma, Ventaglio usa le altre.</p>
     <ul class="stato">${rows}</ul>`;
 }
-function infoPage(st) {
+function infoPage(st, open) {
+  const sez = (id, title, body) => `<details class="altro" id="cf-${id}"${id === open ? " open" : ""}><summary>${title}<svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.6" aria-hidden="true"><path d="M6 9.500L12 15.500L18 9.500"/></svg></summary><div>${body}</div></details>`;
   return `<article class="info">
     <h1>Come funziona Ventaglio</h1>
-    <p class="lede">${MOTTO} Una previsione del tempo non è mai una certezza: Ventaglio ti dice, giorno per giorno, quanto puoi fidarti.</p>
-    <h2>Perché si chiama Ventaglio</h2>
+    <p class="lede">Una previsione del tempo non è mai una certezza. Ventaglio ti dice, giorno per giorno, quanto puoi fidarti.</p>
     ${fansExplain()}
     <p>Per ogni giorno non c'è una sola previsione ma tante: 81 scenari, cioè simulazioni dell'atmosfera che partono da condizioni appena diverse.
       Se arrivano tutti allo stesso tempo, il ventaglio di quel giorno è <b>chiuso</b> e la previsione è sicura. Se si dividono, il ventaglio si apre:
       <b>socchiuso</b> quando la previsione è abbastanza sicura, <b>aperto</b> quando il tempo può ancora andare in modi diversi.
       In Giorni lo vedi anche nelle fasce chiare intorno alle temperature: più si allargano, più la previsione può cambiare.</p>
-    <h2>Da dove vengono i dati</h2>
-    <p>Ogni volta che i centri meteo pubblicano una nuova corsa, il sito scarica i dati e rifà i conti da solo. Usiamo quattro modelli:
-      ECMWF IFS (il centro europeo), ECMWF AIFS (il suo modello a intelligenza artificiale), GFS (NOAA, Stati Uniti) e ICON-EU (servizio meteo tedesco, solo i primi 5 giorni).
-      Massime, minime e quantità di pioggia sono una media pesata dei quattro, con la temperatura corretta per l'altitudine della città.</p>
-    ${stateBlock(st)}
-    <h2>Gli scenari</h2>
-    <p>Oltre ai modelli "singoli", ECMWF e NOAA fanno girare lo stesso modello molte volte partendo da condizioni leggermente diverse: 50 volte il modello europeo, 31 l'americano.
-      Ognuna di queste simulazioni è uno scenario possibile. La probabilità di pioggia è semplicemente il numero di scenari in cui piove almeno 1 mm nella giornata, su 81.
-      Le fasce chiare in Giorni mostrano dove cadono massime e minime in 8 scenari su 10.</p>
-    <h2>Quando il ventaglio è chiuso</h2>
-    <p>Il ventaglio è <b>chiuso</b> quando gli scenari vanno d'accordo: piove in meno di 2 su 10 o in più di 8 su 10, e la massima sta in una forbice di 4 gradi.
+    <p class="motto">${MOTTO}</p>
+    ${sez("leggere", "Leggere la previsione", `<h3>Quando il ventaglio è chiuso</h3>
+      <p>Il ventaglio è <b>chiuso</b> quando gli scenari vanno d'accordo: piove in meno di 2 su 10 o in più di 8 su 10, e la massima sta in una forbice di 4 gradi.
       Altrimenti è <b>socchiuso</b> o <b>aperto</b>, secondo quanto si dividono.</p>
-    <h2>Probabilità a parole</h2>
-    <p>La pioggia è <i>quasi certa</i> quando piove almeno 1 mm in 9 scenari su 10 o più, <i>molto probabile</i> da 7 su 10, <i>probabile</i> da 5 su 10,
+      <h3>Probabilità a parole</h3>
+      <p>La pioggia è <i>quasi certa</i> quando piove almeno 1 mm in 9 scenari su 10 o più, <i>molto probabile</i> da 7 su 10, <i>probabile</i> da 5 su 10,
       <i>possibile</i> da 1 su 4, <i>poco probabile</i> da 1 su 10, altrimenti <i>improbabile</i>. I millimetri sono la media pesata dei modelli.
       Il conto degli scenari, giorno per giorno, è in "Altri dettagli", in fondo a ogni giorno.</p>
-    <h2>Ora per ora</h2>
-    <p>In Oggi ogni stecca del ventaglio è un'ora: scorri con il dito e il ventaglio gira. Toccando un giorno si apre il suo ventaglio: per oggi, domani e dopodomani ogni ora, poi ogni 3 ore fino al sesto giorno.
+      <h3>Ora per ora</h3>
+      <p>In Oggi ogni stecca del ventaglio è un'ora: scorri con il dito e il ventaglio gira. Toccando un giorno si apre il suo ventaglio: per oggi, domani e dopodomani ogni ora, poi ogni 3 ore fino al sesto giorno.
       Viene da ICON-EU (ogni ora fino a 3 giorni), ECMWF IFS e GFS (ogni 3 ore). Le ore di pioggia, come "tra le 15 e le 18", sono le ore consecutive
       in cui i modelli fanno cadere almeno 0,2 mm all'ora: sono indicative, soprattutto per i temporali.</p>
-    <h2>Dove piove</h2>
-    <p>Quando è prevista pioggia, il dettaglio del giorno mostra una carta con le zone dove cade. Fino a 3 giorni viene da ICON-EU, poi da ECMWF; se la previsione è incerta la carta mostra invece
+      <h3>Dove piove</h3>
+      <p>Quando è prevista pioggia, il dettaglio del giorno mostra una carta con le zone dove cade. Fino a 3 giorni viene da ICON-EU, poi da ECMWF; se la previsione è incerta la carta mostra invece
       quanto è probabile la pioggia, contando gli scenari europei. È la pioggia vista dai modelli: un temporale può spostarsi di qualche decina di chilometri.</p>
-    <h2>Quando lo saprai</h2>
-    <p>Misuriamo, sulle previsioni di oggi per tutte le città, quanto si restringono di solito gli scenari man mano che un giorno si avvicina.
+      <h3>Quando lo saprai</h3>
+      <p>Misuriamo, sulle previsioni di oggi per tutte le città, quanto si restringono di solito gli scenari man mano che un giorno si avvicina.
       Da qui stimiamo il giorno in cui la previsione per la tua data dovrebbe diventare decisa e ti suggeriamo di ricontrollare quella sera, quando arrivano le corse del pomeriggio.
       È una stima: a volte una situazione resta incerta fino all'ultimo, e in quel caso te lo diciamo.</p>
-    <h2>Cosa è cambiato</h2>
-    <p>Il sito conserva ogni aggiornamento della previsione degli ultimi giorni. Per questo può mostrarti come è cambiata la previsione per un giorno e cosa è diverso da ieri.
-      Ricorda anche cosa avevi visto all'ultima visita: questa informazione resta solo nel tuo browser, non viene inviata a nessuno, e lo stesso vale per la posizione se la usi per trovare il tuo comune.</p>
-    <h2>I limiti</h2>
-    <p>I modelli hanno maglie di 7–25 km: valli strette, coste e temporali locali possono andare diversamente. Le temperature del giorno sono stimate dai valori ogni 6 ore e dai massimi e minimi dei modelli quando ci sono.
-      Per chi vuole vedere tutto c'è la sezione <a href="#carte">Carte</a>, con le carte dei modelli, i confronti, gli scenari e i meteogrammi.</p>
-    <h2>Tutti i comuni e le località</h2>
-    <p>I capoluoghi di provincia hanno una previsione calcolata esattamente nel loro punto. Gli altri comuni sono raggruppati in zone di circa 25 km, la maglia dei modelli globali:
+      <h3>Cosa è cambiato</h3>
+      <p>Il sito conserva ogni aggiornamento della previsione degli ultimi giorni. Per questo può mostrarti come è cambiata la previsione per un giorno e cosa è diverso da ieri.
+      Ricorda anche cosa avevi visto all'ultima visita: questa informazione resta solo nel tuo browser, non viene inviata a nessuno, e lo stesso vale per la posizione se la usi per trovare il tuo comune.</p>`)}
+    ${sez("dati", "Da dove vengono i dati", `<p>Ogni volta che i centri meteo pubblicano una nuova corsa, il sito scarica i dati e rifà i conti da solo. Usiamo quattro modelli:
+      ECMWF IFS (il centro europeo), ECMWF AIFS (il suo modello a intelligenza artificiale), GFS (NOAA, Stati Uniti) e ICON-EU (servizio meteo tedesco, solo i primi 5 giorni).
+      Massime, minime e quantità di pioggia sono una media pesata dei quattro, con la temperatura corretta per l'altitudine della città.</p>
+      ${stateBlock(st)}
+      <h3>Gli scenari</h3>
+      <p>Oltre ai modelli "singoli", ECMWF e NOAA fanno girare lo stesso modello molte volte partendo da condizioni leggermente diverse: 50 volte il modello europeo, 31 l'americano.
+      Ognuna di queste simulazioni è uno scenario possibile. La probabilità di pioggia è semplicemente il numero di scenari in cui piove almeno 1 mm nella giornata, su 81.
+      Le fasce chiare in Giorni mostrano dove cadono massime e minime in 8 scenari su 10.</p>
+      <h3>IA contro fisica</h3>
+      <p>Ogni giorno confrontiamo le massime e le minime previste da ciascun modello con quelle misurate negli aeroporti italiani, per capire chi ci prende di più:
+      il modello a intelligenza artificiale AIFS o i modelli fisici. <a href="#ia-contro-fisica">Guarda la classifica</a>.</p>`)}
+    ${sez("comuni", "Comuni e località", `<p>I capoluoghi di provincia hanno una previsione calcolata esattamente nel loro punto. Gli altri comuni sono raggruppati in zone di circa 25 km, la maglia dei modelli globali:
       la previsione si calcola una volta per zona e il sito la adatta alla quota del tuo comune, con temperature più basse di circa 6,5 gradi ogni 1.000 metri
       e la neve al posto della pioggia quando il comune è sopra la quota neve.</p>
     <p>Ci sono anche più di 50.000 frazioni, località di mare e di montagna, quartieri e passi, per esempio
       <a href="#citta/pinzolo/madonna-di-campiglio">Madonna di Campiglio</a> o <a href="#citta/valtournenche/breuil-cervinia">Breuil-Cervinia</a>.
       Ognuno usa la previsione del punto o della zona più vicini, portata alla sua altitudine: a Madonna di Campiglio, 700 metri più in alto di Pinzolo, fa quasi 5 gradi in meno.
-      Se un nome si ripete, aggiungi il comune o la provincia: "Villanova Ostuni".</p>
-    <h2>Radar e allerte</h2>
-    <p>Il <a href="#radar">radar</a> mostra dove piove adesso, con l'ultima ora animata: sono i dati della rete radar nazionale del Dipartimento della Protezione Civile.
+      Se un nome si ripete, aggiungi il comune o la provincia: "Villanova Ostuni".</p>`)}
+    ${sez("radar", "Radar e allerte", `<p>Il <a href="#radar">radar</a> mostra dove piove adesso, con l'ultima ora animata: sono i dati della rete radar nazionale del Dipartimento della Protezione Civile.
       Le allerte vengono dal bollettino nazionale di criticità idrogeologica e idraulica della Protezione Civile, che esce ogni giorno nel primo pomeriggio e vale per oggi e domani:
-      se il tuo comune è in una zona con allerta gialla, arancione o rossa, lo vedi in cima a Oggi: tocca la fascia per la carta delle zone e i consigli. Per le decisioni contano gli avvisi ufficiali della tua regione e del tuo comune.</p>
-    <h2>Il mare</h2>
-    <p>Per i comuni a meno di 12 km dalla costa Ventaglio mostra lo stato del mare, con le parole della scala Douglas (calmo, poco mosso, mosso, molto mosso, agitato...)
+      se il tuo comune è in una zona con allerta gialla, arancione o rossa, lo vedi in cima a Oggi: tocca la fascia per la carta delle zone e i consigli. Per le decisioni contano gli avvisi ufficiali della tua regione e del tuo comune.</p>`)}
+    ${sez("mare", "Mare, montagna e neve", `<h3>Il mare</h3>
+      <p>Per i comuni a meno di 12 km dalla costa Ventaglio mostra lo stato del mare, con le parole della scala Douglas (calmo, poco mosso, mosso, molto mosso, agitato...)
       e l'altezza delle onde, anche ora per ora. Viene dal modello d'onda di ECMWF, ogni 3 ore per 6 giorni, nel punto di mare più vicino al comune:
       è il mare al largo, sotto costa e nelle baie può essere più calmo.</p>
-    <h2>Montagna, neve e piste</h2>
-    <p>Per i comuni sopra i 700 metri o vicini a un comprensorio sciistico c'è il pulsante "Neve e piste": neve in cima e a valle, neve fresca prevista,
+      <h3>Montagna, neve e piste</h3>
+      <p>Per i comuni sopra i 700 metri o vicini a un comprensorio sciistico in Oggi c'è il pulsante "Neve e piste": neve in cima e a valle, neve fresca prevista,
       zero termico, temperatura e vento in quota. La pagina <a href="#neve">Neve e piste</a> dice quanti comprensori, impianti e chilometri di piste sono aperti
-      e quanta neve c'è a valle e in quota, dai bollettini dei comprensori raccolti da LiftRadar due volte al giorno (per ora Alpi centrali e orientali e Valle d'Aosta).</p>
-    <h2>Centraline</h2>
-    <p>Ventaglio legge più volte l'ora le centraline della rete amatoriale MeteoNetwork. Una centralina può guastarsi, stare al sole o vicino a un muro,
+      e quanta neve c'è a valle e in quota, dai bollettini dei comprensori raccolti da LiftRadar due volte al giorno (per ora Alpi centrali e orientali e Valle d'Aosta).</p>`)}
+    ${sez("centraline", "Centraline e webcam", `<h3>Centraline</h3>
+      <p>Ventaglio legge più volte l'ora le centraline della rete amatoriale MeteoNetwork. Una centralina può guastarsi, stare al sole o vicino a un muro,
       avere il pluviometro intasato: per questo ogni misura passa dei controlli e chi non li supera non si usa. Si scartano i valori impossibili,
       le misure vecchie di più di 90 minuti, le temperature lontane più di 4° dalla mediana delle centraline vicine (riportate alla stessa quota),
       i salti improvvisi che le vicine non hanno, i sensori bloccati sullo stesso valore per 8 ore e le centraline che negli ultimi 3 giorni sono state
@@ -778,26 +755,24 @@ function infoPage(st) {
       corregge le prossime ore di oggi quando i modelli sbagliano la temperatura di adesso, con una correzione che svanisce in qualche ora; ogni giorno
       confronta le massime e minime previste dai modelli con quelle misurate, zona per zona, per dirti chi ci prende di più vicino a te.
       Le centraline si vedono anche sulla mappa del radar.</p>
-    <h2>Webcam</h2>
-    <p>
-      Le webcam vicine vengono da Windy.com e si guardano senza uscire da Ventaglio. Le trovi in "Tutti i dati".</p>
-    <h2>Condividere la previsione</h2>
-    <p>Con il pulsante di condivisione, in alto accanto al nome del comune, ottieni un'immagine pronta per le storie, per un post o da mandare a qualcuno: oggi, un altro giorno, la settimana o la carta della pioggia.
-      L'immagine si crea sul tuo telefono e da lì scegli dove pubblicarla.</p>
-    <h2>I tuoi luoghi</h2>
-    <p>In <a href="#luoghi">Luoghi</a> cerchi un comune o una frazione e con la stella lo tieni tra i tuoi. Restano solo in questo browser.</p>
-    <h2>IA contro fisica</h2>
-    <p>Ogni giorno confrontiamo le massime e le minime previste da ciascun modello con quelle misurate negli aeroporti italiani, per capire chi ci prende di più:
-      il modello a intelligenza artificiale AIFS o i modelli fisici. <a href="#ia-contro-fisica">Guarda la classifica</a>.</p>
-    <h2>Sul telefono, come un'app</h2>
-    <p>Ventaglio si installa sulla schermata iniziale e si apre come un'app, anche con la connessione lenta: mostra l'ultima previsione scaricata.
+      <h3>Webcam</h3>
+      <p>
+      Le webcam vicine vengono da Windy.com e si guardano senza uscire da Ventaglio. Le trovi in "Tutti i dati".</p>`)}
+    ${sez("telefono", "Ventaglio sul telefono", `<h3>Sul telefono, come un'app</h3>
+      <p>Ventaglio si installa sulla schermata iniziale e si apre come un'app, anche con la connessione lenta: mostra l'ultima previsione scaricata.
       Su Android e sui computer usa "Installa Ventaglio" in <a href="#luoghi">Luoghi</a>, oppure il menu del browser. Su iPhone e iPad, in Safari: tocca Condividi, poi "Aggiungi alla schermata Home".</p>
-    <h2>Fonti e licenze</h2>
-    <p>ECMWF Open Data (IFS, AIFS, ENS), licenza CC BY 4.0. NOAA/NCEP (GFS, GEFS), pubblico dominio. Deutscher Wetterdienst (ICON-EU). Elenco dei comuni: dati ISTAT tramite Garda Informatica (licenza MIT). Frazioni e località: <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0) e Wikidata (CC0).
+      <h3>I tuoi luoghi</h3>
+      <p>In <a href="#luoghi">Luoghi</a> cerchi un comune o una frazione e con la stella lo tieni tra i tuoi. Restano solo in questo browser.</p>
+      <h3>Condividere la previsione</h3>
+      <p>Con il pulsante di condivisione, in alto accanto al nome del comune, ottieni un'immagine pronta per le storie, per un post o da mandare a qualcuno: oggi, un altro giorno, la settimana o la carta della pioggia.
+      L'immagine si crea sul tuo telefono e da lì scegli dove pubblicarla.</p>`)}
+    ${sez("limiti", "I limiti", `<p>I modelli hanno maglie di 7–25 km: valli strette, coste e temporali locali possono andare diversamente. Le temperature del giorno sono stimate dai valori ogni 6 ore e dai massimi e minimi dei modelli quando ci sono.
+      Per chi vuole vedere tutto c'è la sezione <a href="#carte">Carte</a>, con le carte dei modelli, i confronti, gli scenari e i meteogrammi.</p>`)}
+    ${sez("fonti", "Fonti e licenze", `<p><a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" target="_blank" rel="noopener">ECMWF Open Data</a> (IFS, AIFS, ENS), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. NOAA/NCEP (GFS, GEFS), pubblico dominio. Deutscher Wetterdienst (ICON-EU). Elenco dei comuni: dati ISTAT tramite Garda Informatica (licenza MIT). Frazioni e località: <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0) e Wikidata (CC0).
       Radar e bollettino di criticità: Dipartimento della Protezione Civile, licenza CC BY 4.0. Mappa di base del radar: © OpenStreetMap contributors, © CARTO.
       Onde: modello d'onda ECMWF (Open Data, CC BY 4.0). Comprensori sciistici: LiftRadar, dai bollettini dei comprensori; pericolo valanghe AINEVA ed Euregio.
       Centraline: MeteoNetwork (CC BY 4.0). Webcam: Windy.com.
-      Quote dal modello digitale del terreno AWS Terrain Tiles. Previsioni e grafici sono un'elaborazione di questo sito, non prodotti ufficiali degli enti.</p>
+      Contorni geografici: Natural Earth. Quote dal modello digitale del terreno AWS Terrain Tiles. Previsioni, carte e grafici sono un'elaborazione di questo sito, non prodotti ufficiali degli enti.</p>`)}
   </article>`;
 }
 
@@ -902,29 +877,28 @@ function rankingPage(focus) {
     if (!rows.length) return "";
     const [bid, b] = rows[0];
     const { aifs: ai, ventaglio: mix } = st.anticipo[lead];
-    return `<tr id="st-${icao}"${icao === focus ? ' class="focus"' : ""}><th scope="row">${esc(stationName(st.nome))}</th><td class="n">${st.giorni}</td>
-      <td>${SHORT[bid]}${bid === "aifs" ? ' <span class="tag-ia">IA</span>' : ""}</td><td class="n">${dec(b.errore)}°</td><td class="n">${ai ? dec(ai.errore) + "°" : "–"}</td>
-      <td class="n">${mix ? dec(mix.errore) + "°" : "–"}</td></tr>`;
+    return `<tr id="st-${icao}"${icao === focus ? ' class="focus"' : ""}><th scope="row">${esc(stationName(st.nome))}${st.giorni < 20 ? `<small>${st.giorni} giorni</small>` : ""}</th>
+      <td><b>${dec(b.errore)}°</b><small>${bid === "ecmwf" ? "ECMWF" : SHORT[bid]}</small></td><td>${ai ? dec(ai.errore) + "°" : "–"}</td><td>${mix ? dec(mix.errore) + "°" : "–"}</td></tr>`;
   }).join("");
   return `<article class="info rankpage">
     <h1>IA contro fisica</h1>
     <p class="lede">AIFS, il modello a intelligenza artificiale del centro europeo ECMWF, contro tre modelli fisici tradizionali.
       Ogni giorno confrontiamo le temperature massime e minime previste con quelle misurate in ${n} aeroporti italiani.</p>
     ${status}
-    <div class="lead-tabs" role="group" aria-label="Anticipo della previsione">${tabs}</div>
+    <div class="seg" role="group" aria-label="Anticipo della previsione">${tabs}</div>
     <h2>Tutta Italia</h2>
     <p class="muted">Errore medio di massime e minime: più corta è la barra, più il modello ci prende.${sameDays}</p>
     ${table(cl.italia?.[lead], true)}
     <h2>Aeroporto per aeroporto</h2>
-    <table class="models-t st-t"><thead><tr><th scope="col">Stazione</th><th scope="col" class="n">Giorni</th><th scope="col">Il più preciso</th>
-      <th scope="col" class="n">Errore</th><th scope="col" class="n">AIFS</th><th scope="col" class="n">Ventaglio</th></tr></thead><tbody>${stRows}</tbody></table>
-    <h2>Come si calcola</h2>
+    <p class="muted">Errore medio in gradi del modello più preciso, dell’intelligenza artificiale e di Ventaglio.</p>
+    <table class="tab st-t"><thead><tr><th scope="col">Aeroporto</th><th scope="col">Il migliore</th><th scope="col">AIFS</th><th scope="col">Ventaglio</th></tr></thead><tbody>${stRows}</tbody></table>
+    <details class="altro"><summary>Come si calcola<svg class="ic" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.6" aria-hidden="true"><path d="M6 9.500L12 15.500L18 9.500"/></svg></summary><div>
     <p>Le osservazioni sono i bollettini METAR degli aeroporti (NOAA Aviation Weather Center): massima e minima del giorno, in ore UTC, con almeno 18 misure.
       Le previsioni sono quelle delle corse delle 00 UTC, lette nel punto esatto di ogni aeroporto e corrette per la sua quota, con 1, 3 o 5 giorni di anticipo
       (ICON-EU arriva a 5 giorni solo in parte). L'errore è la media delle differenze, in valore assoluto, tra previsto e misurato.
       Si contano solo gli ultimi ${cl.finestra} giorni, quindi la classifica cambia con le stagioni. I modelli si confrontano negli stessi giorni:
       se uno è mancato troppo a lungo resta fuori finché non recupera.</p>
-    <p>Ventaglio è la media dei modelli che usiamo per la previsione dei comuni, calcolata con le stesse corse delle 00 UTC.</p>
+    <p>Ventaglio è la media dei modelli che usiamo per la previsione dei comuni, calcolata con le stesse corse delle 00 UTC.</p></div></details>
   </article>`;
 }
 
@@ -1050,7 +1024,7 @@ function misura(data) {
   if (near.length >= 2 && Math.max(...ts) - Math.min(...ts) > 2.5) return { t: null, scarto: [Math.min(...ts), Math.max(...ts)], n: near.length };
   const ora = Math.max(...near.map(({ s }) => Date.parse(s.ora.replace("Z", ":00Z"))));
   return { t: med(ts), min: med(near.map(({ s }) => adj(s, s.tmin))), max: med(near.map(({ s }) => adj(s, s.tmax))), pioggia: med(near.map(({ s }) => s.pioggia_oggi)),
-    umidita: med(near.map(({ s }) => s.umidita)), n: near.length, nome: near[0].s.nome, ora: fClock.format(new Date(ora)), fa: (Date.now() - ora) / 6e4 };
+    umidita: med(near.map(({ s }) => s.umidita)), n: near.length, nome: stationTitle(near[0].s.nome), ora: fClock.format(new Date(ora)), fa: (Date.now() - ora) / 6e4 };
 }
 /** "Altri dettagli" di un giorno: perché, ora per ora, montagna, scenari e storia della previsione. */
 function altriDettagli(data, d, prevName, today) {
@@ -1074,7 +1048,7 @@ async function leggi({ comune, file }) {
 
 window.Citta = {
   /** Per il radar: la scheda di una centralina. */
-  stationDetail,
+  stationDetail, stationTitle,
   /** go(id): apre un luogo aggiornando l'indirizzo (la fornisce la pagina principale). */
   init(root, go) { C.root = root; C.go = go; },
   /** Carica la previsione di un luogo. Restituisce { data }, { assente: true } se il luogo non esiste, { errore } se qualcosa non va. */
@@ -1102,12 +1076,19 @@ window.Citta = {
   async ski() {
     try { await loadIndex(); } catch (e) { /* l'indice serve solo per la data */ }
     await loadSki();
-    C.root.innerHTML = skiPage();
+    const draw = () => {
+      C.root.innerHTML = skiPage();
+      C.root.querySelectorAll("[data-tutti]").forEach((b) => b.addEventListener("click", () => { C.skiAll = b.dataset.tutti === "1"; draw(); }));
+      C.root.querySelectorAll("[data-ski]").forEach((a) => a.addEventListener("click", () => { C.skiPick = { id: a.dataset.ski, place: a.hash.replace("#neve/", "") }; }));
+    };
+    draw();
     document.title = "Neve e piste – Ventaglio";
   },
-  async info() {
+  async info(open) {
     const st = await getJSON(`data/stato.json?t=${Math.floor(Date.now() / 3e5)}`).catch(() => null);
-    C.root.innerHTML = infoPage(st);
+    C.root.innerHTML = infoPage(st, open);
+    const sec = open && C.root.querySelector(`#cf-${CSS.escape(open)}`);
+    if (sec) sec.scrollIntoView({ block: "start" });
     document.title = "Come funziona – Ventaglio";
   },
   async ranking(focus) {
