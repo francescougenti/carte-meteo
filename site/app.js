@@ -38,7 +38,7 @@ function update() {
   document.body.classList.toggle("lab", carte);
   document.body.classList.toggle("senza-menu", S.view === "condividi");  // si esce con la crocetta: lì serve tutto lo schermo
   document.body.classList.toggle("con-piede", ["luoghi", "info", "ia", "neve", "carte"].includes(S.view));
-  colore(carte ? "#0F2336" : ["giorni", "nevequi"].includes(S.view) ? "#1767C0" : S.view === "condividi" ? "#13283D" : null);
+  colore(carte ? "#081F42" : ["giorni", "nevequi"].includes(S.view) ? "#0868E6" : S.view === "condividi" ? "#0B2342" : null);
   $("vista").hidden = carte;
   $("lab").hidden = !carte;
   if (!carte) { Carte.chiudi(); showCity().finally(drawn); return; }

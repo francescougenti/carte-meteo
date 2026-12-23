@@ -74,7 +74,7 @@
 .r-bar{grid-column:1/-1;grid-row:2;height:12px;background:var(--campo)}
 .r-bar i{display:block;height:100%;background:var(--rule-strong)}
 .rank li.ia .r-bar i{background:var(--alta)}
-.rank li.mix .r-bar i{background:#C8102E}
+.rank li.mix .r-bar i{background:#E0122F}
 .r-val{font-weight:700;font-size:24px;line-height:1;text-align:right;font-stretch:85%}
 .r-note{grid-column:1/-1;font-size:15px;line-height:1.4;color:var(--muted)}
 .r-note:empty{display:none}

@@ -4,11 +4,11 @@
 (() => {
 "use strict";
 const { esc, cap, getJSON } = window.Citta.h, P = window.Ventaglio.parti, { lim } = P;
-const INK = "#13283D", ROSSO = "#C8102E", GIALLO = "#FFC22E", BLU = "#6DB0EC", MUTO = "#B9C8D6", LIN = "#33506B", BG = "#0F2336", PAN = "#183249";
+const INK = "#0B2342", ROSSO = "#E0122F", GIALLO = "#FFC400", BLU = "#4FAEFF", MUTO = "#B6CCE8", LIN = "#2A5288", BG = "#081F42", PAN = "#10305E";
 const ORA = 36e5, W = 390, H = 364, TZ = "Europe/Rome", f1 = (v) => v.toFixed(1);
-const MOD = [["icon-eu", "ICON-EU"], ["ecmwf", "ECMWF"], ["aifs", "AIFS, IA"], ["gfs", "GFS"]], TINTE = { "icon-eu": "#6DB0EC", ecmwf: "#FFFFFF", aifs: GIALLO, gfs: "#5FC3A8" };
+const MOD = [["icon-eu", "ICON-EU"], ["ecmwf", "ECMWF"], ["aifs", "AIFS, IA"], ["gfs", "GFS"]], TINTE = { "icon-eu": "#4FAEFF", ecmwf: "#FFFFFF", aifs: GIALLO, gfs: "#30D0A8" };
 const PRODOTTI = [{ id: "spaghetti", prod: true, gruppo: "Scenari", nome: "Spaghetti 500 hPa", sotto: "la stessa linea in ogni scenario" }, { id: "media", prod: true, gruppo: "Scenari", nome: "Media e dispersione", sotto: "500 hPa, quanto sono divisi gli scenari" }];
-const CALDI = ["#FFE08A", "#FDB02B", "#EC6F1F", "#C62A26"], FREDDI = ["#BFDDF5", "#6DAAEA", "#2F5FC4", "#33308F"];  // IA meno fisica
+const CALDI = ["#FFE08A", "#FFAE14", "#FA6A0A", "#D81E1E"], FREDDI = ["#B4DCFF", "#55A6FF", "#1F5CE0", "#3328A8"];  // IA meno fisica
 const S = { root: null, man: null, def: null, vista: "carte", c: "t850", m: "ecmwf", ens: "ecmwf-ens", area: "europa_ovest", t: null, punto: null, casa: null, ia: false, elenco: false, va: null, giro: 0,
   citta: null, fascia: "t850", linee: false, conf: "t2m", ver: 0, i: 6 };
 const $ = (q, r = S.root) => r.querySelector(q), $$ = (q, r = S.root) => [...r.querySelectorAll(q)];
@@ -105,14 +105,14 @@ function frecce(s) {
 const NV = 'vector-effect="non-scaling-stroke"', tratto = (d, col, w, att = "") => (d ? `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" ${NV} stroke-linejoin="round" ${att}/>` : "");
 /** I tracciati di una carta in un riquadro 390 x 364; piccola: per le miniature. */
 function strati({ C, z, l, g, A }, piccola) {
-  const k = 1 / A.q, tutto = `M0 0h${W * A.q}v${H * A.q}h-${W * A.q}z`, bordo = C.pieno ? INK : "#4B6680", lin = C.pieno ? "#FFFFFF" : INK, w = piccola ? 0.9 : 1.5;
-  return `<path d="M0 0H${W}V${H}H0z" fill="${C.col[0]}"/>${C.pieno ? "" : `<g transform="scale(${g.s})"><path d="${g.terra}" fill="${C.id === "tcc" ? "#86B4E2" : "#FFFFFF"}"/></g>`}<g transform="scale(${k})">${z.z.map((d, i) => (d ? `<path d="${d === "*" ? tutto : d}" fill="${C.col[i + 1]}"/>` : "")).join("")}</g>
+  const k = 1 / A.q, tutto = `M0 0h${W * A.q}v${H * A.q}h-${W * A.q}z`, bordo = C.pieno ? INK : "#3A6492", lin = C.pieno ? "#FFFFFF" : INK, w = piccola ? 0.9 : 1.5;
+  return `<path d="M0 0H${W}V${H}H0z" fill="${C.col[0]}"/>${C.pieno ? "" : `<g transform="scale(${g.s})"><path d="${g.terra}" fill="${C.id === "tcc" ? "#74B6F6" : "#FFFFFF"}"/></g>`}<g transform="scale(${k})">${z.z.map((d, i) => (d ? `<path d="${d === "*" ? tutto : d}" fill="${C.col[i + 1]}"/>` : "")).join("")}</g>
     <g transform="scale(${g.s})">${piccola ? "" : tratto(g.regioni, bordo, 0.8, 'stroke-opacity=".5"')}${tratto(g.terra, bordo, piccola ? 0.8 : 1.2)}</g><g transform="scale(${k})">${l ? tratto(l.d, lin, w) : ""}${tratto(z.d, INK, w, 'stroke-dasharray="7 5"')}</g>${z.a ? (piccola ? "" : tratto(frecce(z.a), "#FFFFFF", 3.4, 'stroke-opacity=".75" stroke-linecap="round"')) + tratto(frecce(z.a), INK, piccola ? 0.9 : 1.5, 'stroke-linecap="round"') : ""}`;
 }
 /** Valori delle linee e centri di alta e bassa pressione: [x, y, testo, grandezza, colore, bordo]. */
 function scritte({ C, l }) {
   if (!l) return []; const chiaro = C.pieno ? ["#FFFFFF", INK] : [INK, "#FFFFFF"];
-  return [...(l.e || []).map(([x, y, v]) => [x, y + 4, String(v), 12, ...chiaro]), ...(C.id === "thetae850" ? [] : l.c || []).flatMap(([s, x, y, v]) => [[x, y + 7, s, 24, s === "A" ? "#0B4EA2" : ROSSO, "#FFFFFF"], [x, y + 21, String(v), 12, INK, "#FFFFFF"]])];
+  return [...(l.e || []).map(([x, y, v]) => [x, y + 4, String(v), 12, ...chiaro]), ...(C.id === "thetae850" ? [] : l.c || []).flatMap(([s, x, y, v]) => [[x, y + 7, s, 24, s === "A" ? "#0A4FC4" : ROSSO, "#FFFFFF"], [x, y + 21, String(v), 12, INK, "#FFFFFF"]])];
 }
 const testiSVG = (D, u) => scritte(D).map(([x, y, t, g, c, b]) => `<text x="${x}" y="${y}" font-size="${f1(g * u)}" fill="${c}" stroke="${b}" stroke-width="${f1((g > 20 ? 4.5 : 3) * u)}">${t}</text>`).join("");
 function classi(C, ar) {  // la legenda tiene solo le classi viste finora
@@ -271,7 +271,7 @@ function vistaElenco() {
   scrollTo(0, 0);
   const oss = new IntersectionObserver((E) => E.forEach(async (e) => {
     if (!e.isIntersecting) return; oss.unobserve(e.target); const b = e.target, c = b.dataset.v, m = b.dataset.m, box = b.querySelector(".c-mini"), C = carta(c);
-    if (C.prod) { box.innerHTML = `<svg viewBox="0 0 164 116" aria-hidden="true"><path d="M0 0H164V116H0z" fill="#E6EFF8"/>${[0, 1, 2, 3, 4, 5].map((k) => tratto(`M0 ${30 + k * 4}C40 ${10 + k * 7} 70 ${66 - k * 5} 104 ${40 + k * 3}S150 ${30 + k * 9} 164 ${26 + k * 6}`, "#2F5FC4", 1.2) + tratto(`M0 ${76 + k * 3}C40 ${60 + k * 6} 80 ${104 - k * 5} 110 ${84 + k * 3}S150 ${70 + k * 7} 164 ${76 + k * 5}`, ROSSO, 1.2)).join("")}</svg>`; return; }
+    if (C.prod) { box.innerHTML = `<svg viewBox="0 0 164 116" aria-hidden="true"><path d="M0 0H164V116H0z" fill="#E4F1FF"/>${[0, 1, 2, 3, 4, 5].map((k) => tratto(`M0 ${30 + k * 4}C40 ${10 + k * 7} 70 ${66 - k * 5} 104 ${40 + k * 3}S150 ${30 + k * 9} 164 ${26 + k * 6}`, "#1F5CE0", 1.2) + tratto(`M0 ${76 + k * 3}C40 ${60 + k * 6} 80 ${104 - k * 5} 110 ${84 + k * 3}S150 ${70 + k * 7} 164 ${76 + k * 5}`, ROSSO, 1.2)).join("")}</svg>`; return; }
     try { const T = passiDi(m, c).map((x) => x.t), D = conForme(m) ? await prepara(m, "europa_ovest", c, vicino(T, t), false) : null; if (D && box.isConnected) box.innerHTML = `<svg viewBox="76 98 283 200" aria-hidden="true">${strati(D, true)}</svg>`; } catch (x) { /* resta il colore */ }
   }), { rootMargin: "200px" });
   $$(".c-schedine button").forEach((b) => oss.observe(b));
@@ -343,9 +343,9 @@ const MISURE = [["errore", "Media", "Errore medio, °C"], ["errore_max", "Massim
 function vistaVerifica() { S.root.innerHTML = `${testata()}<div class="c-stretta" id="cVer"><p class="c-nota">Scarico la verifica…</p></div>`; }
 async function disegnaVerifica() {
   const giro = ++S.giro; let V = null; try { V = S.V ||= await getJSON(`data/verifica/classifica.json?u=${Date.now()}`); } catch (e) { /* sotto */ } const box = $("#cVer"); if (giro !== S.giro || !box) return;
-  const I = V?.italia, GG = ["1", "3", "5"], N = [["ventaglio", "Ventaglio", "#FFFFFF"], ["icon-eu", "ICON-EU", BLU], ["ecmwf", "ECMWF", "#4F9BEC"], ["gfs", "GFS", "#5FC3A8"], ["aifs", "AIFS, IA", GIALLO]].filter(([m]) => GG.some((g) => I?.[g]?.[m]));
+  const I = V?.italia, GG = ["1", "3", "5"], N = [["ventaglio", "Ventaglio", "#FFFFFF"], ["icon-eu", "ICON-EU", "#A8D6FF"], ["ecmwf", "ECMWF", "#3D97FF"], ["gfs", "GFS", "#30D0A8"], ["aifs", "AIFS, IA", GIALLO]].filter(([m]) => GG.some((g) => I?.[g]?.[m]));
   if (!N.length) { box.innerHTML = '<p class="c-nota">La verifica non è disponibile in questo momento.</p>'; return; }
-  const [k, , tit] = MISURE[S.ver], bias = k === "scarto", T = N.map(([m]) => GG.map((g) => I[g]?.[m]?.[k] ?? null)), tt = T.flat().filter((v) => v != null), mi = bias ? 0 : Math.min(...tt), ma = Math.max(...tt.map(Math.abs)), RA = ["#D6E9FB", "#A3CBF2", "#6DA7E3", "#3372B8", "#275C99"], n1 = (v) => (bias && v > 0 ? "+" : "") + it(v, 1);
+  const [k, , tit] = MISURE[S.ver], bias = k === "scarto", T = N.map(([m]) => GG.map((g) => I[g]?.[m]?.[k] ?? null)), tt = T.flat().filter((v) => v != null), mi = bias ? 0 : Math.min(...tt), ma = Math.max(...tt.map(Math.abs)), RA = ["#CFE8FF", "#97CCFF", "#58A6F8", "#1F70D0", "#1556A8"], n1 = (v) => (bias && v > 0 ? "+" : "") + it(v, 1);
   const ord = N.map((_, i) => i).sort((a, b) => Math.abs(T[a][0] ?? 99) - Math.abs(T[b][0] ?? 99)), cella = (v) => { if (v == null) return "<td>–</td>"; const q = Math.min(4, Math.floor(((Math.abs(v) - mi) / (ma - mi || 1)) * 4.999)); return `<td style="background:${RA[q]};color:${q < 3 ? INK : "#FFFFFF"}">${n1(v)}</td>`; };
   const L = Math.min(620, Math.max(320, box.clientWidth - 40)), b0 = bias ? Math.min(0, Math.floor(Math.min(...tt))) : Math.floor(mi), b1 = Math.max(b0 + 1, Math.ceil(Math.max(...tt))), Y = (v) => 140 - ((v - b0) / (b1 - b0)) * 128, X = (j) => 34 + ((L - 126) / 2) * j;
   const fine = ord.map((i) => { const p = T[i].map((v, j) => [j, v]).filter((q) => q[1] != null), u = p[p.length - 1]; return { i, p, x: X(u[0]) + 8, y: Y(u[1]) + 4 }; }).sort((a, b) => a.y - b.y);
@@ -420,7 +420,7 @@ async function mostra(root, man, parti) {
   S.vivo = true; S.man = man; largo = innerWidth;
   if (!man || !Object.keys(man.models || {}).length) { root.innerHTML = '<div class="c-stretta"><h1 class="c-h2">Le carte non sono ancora pronte</h1><p class="c-nota">Arrivano con la prossima corsa dei modelli. Riapri la pagina più tardi.</p></div>'; return; }
   try {
-    const id = window.Citta.remembered(), [def, p] = await Promise.all([S.def || getJSON("geo/carte.json?v=1"), id ? window.Citta.place(id).catch(() => null) : null]); S.def = def;
+    const id = window.Citta.remembered(), [def, p] = await Promise.all([S.def || getJSON("geo/carte.json?v=2"), id ? window.Citta.place(id).catch(() => null) : null]); S.def = def;
     S.casa = p && p.lat != null ? { id: p.id, nome: p.nome.split("/")[0], lat: p.lat, lon: p.lon } : { id: "roma", nome: "Roma", lat: 41.89, lon: 12.48 };
   } catch (e) { root.innerHTML = `<div class="c-stretta"><p class="c-nota">Non riesco a scaricare le carte: controlla la connessione.</p></div>`; return; }
   if (!S.vivo) return; daIndirizzo(parti); tutto();

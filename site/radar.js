@@ -67,8 +67,8 @@ function page(place, vista) {
         <div class="r-ore"><span id="rPrima"></span><output id="rTime" for="rSlide"></output></div>` : '<div id="rDati" aria-live="polite"></div>'}</div></div>
   </section>`;
 }
-const PLAY = `<svg width="24" height="24" viewBox="0 0 24 24" fill="#C8102E" aria-hidden="true"><path d="M7.500 4.500L20 12L7.500 19.500z"/></svg>`;
-const PAUSE = `<svg width="24" height="24" viewBox="0 0 24 24" fill="#C8102E" aria-hidden="true"><path d="M7 5h3.600v14H7zM13.400 5H17v14h-3.600z"/></svg>`;
+const PLAY = `<svg width="24" height="24" viewBox="0 0 24 24" fill="#E0122F" aria-hidden="true"><path d="M7.500 4.500L20 12L7.500 19.500z"/></svg>`;
+const PAUSE = `<svg width="24" height="24" viewBox="0 0 24 24" fill="#E0122F" aria-hidden="true"><path d="M7 5h3.600v14H7zM13.400 5H17v14h-3.600z"/></svg>`;
 const num1 = (v) => (v == null ? "–" : v.toFixed(1).replace(".", ",").replace(",0", "").replace("-", "−"));
 /** I dati della centralina scelta, nel pannello sotto la mappa. */
 function dati(s) {
@@ -99,7 +99,7 @@ function stationClass() {
     _updatePath() {
       const rd = this._renderer;
       if (!rd._drawing || this._empty()) return;
-      const c = rd._ctx, p = this._point, r = this._radius, k = (r * 2 * 0.78) / 24, col = R.stColors, rosso = "#C8102E";
+      const c = rd._ctx, p = this._point, r = this._radius, k = (r * 2 * 0.78) / 24, col = R.stColors, rosso = "#E0122F";
       c.save();
       c.translate(p.x, p.y);
       c.beginPath(); c.arc(0, 0, r - 0.75, 0, 2 * Math.PI);
@@ -128,7 +128,7 @@ function baseLayers() {
 
 function show(k) {
   R.k = k;
-  R.layers.forEach((l, i) => l.setOpacity(i === k ? 0.82 : 0));
+  R.layers.forEach((l, i) => l.setOpacity(i === k ? 0.92 : 0));
   const slide = R.root.querySelector("#rSlide"), out = R.root.querySelector("#rTime");
   if (!slide) return;
   slide.value = k;
@@ -136,7 +136,7 @@ function show(k) {
   out.textContent = `Ore ${fTime.format(new Date(R.times[k]))}`;
   R.root.querySelector("#rPrima").textContent = fTime.format(new Date(R.times[0]));
   const w = 280 / FRAMES;
-  R.root.querySelector("#rTempi").innerHTML = R.times.map((_, i) => { const a = i % 2 ? 0 : 8, b = 8 - a; return `<path d="M${(i * w).toFixed(1)} ${a}L${((i + 1) * w).toFixed(1)} ${b}V${48 + b}L${(i * w).toFixed(1)} ${48 + a}z" fill="${i === k ? "#FFC22E" : i % 2 ? "#FFFFFF" : "#CFE1F5"}"/>`; }).join("");
+  R.root.querySelector("#rTempi").innerHTML = R.times.map((_, i) => { const a = i % 2 ? 0 : 8, b = 8 - a; return `<path d="M${(i * w).toFixed(1)} ${a}L${((i + 1) * w).toFixed(1)} ${b}V${48 + b}L${(i * w).toFixed(1)} ${48 + a}z" fill="${i === k ? "#FFC400" : i % 2 ? "#FFFFFF" : "#C2DEFF"}"/>`; }).join("");
 }
 function stop() {
   clearTimeout(R.timer); R.timer = null;
@@ -195,7 +195,7 @@ window.Radar = {
     root.querySelector("#rQui").addEventListener("click", qui);
     baseLayers();
     if (place && place.lat != null) {
-      L.circleMarker([place.lat, place.lon], { radius: 6, weight: 2.5, color: "#fff", fillColor: "#C8102E", fillOpacity: 1, pane: "labels" })
+      L.circleMarker([place.lat, place.lon], { radius: 6, weight: 2.5, color: "#fff", fillColor: "#E0122F", fillOpacity: 1, pane: "labels" })
         .addTo(R.map).bindTooltip(esc(place.nome), { permanent: true, direction: place.nome.length > 14 ? "bottom" : "right", offset: place.nome.length > 14 ? [0, 8] : [8, 0], className: "r-tip" });
     }
     if (!navigator.onLine) { msg.hidden = false; msg.textContent = "Sei offline: la mappa ha bisogno della connessione."; }
@@ -223,7 +223,7 @@ window.Radar = {
     const d = R.stData, place = R.place;
     if (!d || !R.map) return;
     const F = Object.fromEntries(d.campi.map((k, i) => [k, i]));
-    R.stColors = { panel: "#FFFFFF", ink: "#1767C0", simbolo: "#13283D" };
+    R.stColors = { panel: "#FFFFFF", ink: "#0868E6", simbolo: "#0B2342" };
     const Station = stationClass(), touch = matchMedia("(pointer: coarse)").matches;
     const renderer = R.stRenderer || (R.stRenderer = L.canvas({ pane: "stations", padding: 0.3, tolerance: touch ? 9 : 3 }));
     R.stLayer = L.layerGroup();

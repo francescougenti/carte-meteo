@@ -4,7 +4,7 @@
 "use strict";
 const h = window.Citta.h, P = window.Ventaglio.parti;
 const { esc, cap, romeDate, addDays, dateObj } = h, { lim, gradi } = P;
-const INK = "#13283D", ROSSO = "#C8102E", GIALLO = "#FFC22E", f1 = (v) => v.toFixed(1);
+const INK = "#0B2342", ROSSO = "#E0122F", GIALLO = "#FFC400", f1 = (v) => v.toFixed(1);
 const S = { root: null, data: null, k: 0, post: false, detto: true, blob: null, n: 0 };
 const fLungo = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const fCorto = new Intl.DateTimeFormat("it-IT", { weekday: "short", timeZone: "UTC" });
@@ -30,7 +30,7 @@ function detto(d, tipo) {
 const pol = (cx, cy, r, a) => `${f1(cx + r * Math.sin((a * Math.PI) / 180))} ${f1(cy - r * Math.cos((a * Math.PI) / 180))}`;
 const raggi = (cx, cy) => Array.from({ length: 16 }, (_, k) => { const a = -90 + k * 22.5; return `<path d="M${cx} ${cy}L${pol(cx, cy, 2300, a)}L${pol(cx, cy, 2300, a + 22.5)}z" fill="${k % 2 ? "#081C3A" : "#FFFFFF"}" fill-opacity="${k % 2 ? 0.08 : 0.06}"/>`; }).join("");
 const nuvola = (x, y, s, col) => `<path d="${P.NUVOLA}" transform="translate(${x} ${y}) scale(${s})" fill="${col}"/>`;
-const TINTE = { sole: ["#FFF0BE", "#FFE28C", 0], luna: ["#1C3568", "#152A55", 1], nube: ["#E6EFF8", "#C9DAEB", 0], poco: ["#FFF1C9", "#FFE7A6", 0], acqua: ["#3D8BE0", "#2C77CF", 1], goccia: ["#A9D3F7", "#93C5F1", 0], neve: ["#FFFFFF", "#DDE9F6", 0] };
+const TINTE = { sole: ["#FFF0BE", "#FFE28C", 0], luna: ["#18348A", "#132A72", 1], nube: ["#E4F1FF", "#BEDCFA", 0], poco: ["#FFF1C9", "#FFE7A6", 0], acqua: ["#2C8AF5", "#1173EE", 1], goccia: ["#9ED2FF", "#80C2FF", 0], neve: ["#FFFFFF", "#DAEAFF", 0] };
 const tinta = (p) => (p.fiocchi ? "neve" : p.gocce === 1 ? "goccia" : p.gocce ? "acqua" : p.nube && p.sole ? "poco" : p.nube ? "nube" : p.luna ? "luna" : "sole");
 /** Il ventaglio grande. pieghe: { h, h2, v, v2, p, bg }. Restituisce disegno e scritte. */
 function ventaglio(L, passo, su, perno = ROSSO, r = 235) {
@@ -40,15 +40,15 @@ function ventaglio(L, passo, su, perno = ROSSO, r = 235) {
     const on = i === su, R = 540 + (on ? 46 : 0), z = on ? 12 : 30, rl = R - (i % 2 ? 0 : z), rr = R - (i % 2 ? z : 0), T = TINTE[tinta(x.p)], col = x.bg || T[i % 2 ? 0 : 1], scuro = T[2] && !x.bg, t = scuro ? "#FFFFFF" : INK, a = a0 + i * passo, y = cy - R;
     fo += `<g transform="rotate(${a.toFixed(2)} ${cx} ${cy})"><path d="M${f1(cx - r * s)} ${f1(cy - r * c)}L${f1(cx - rl * s)} ${f1(cy - rl * c)}L${f1(cx + rr * s)} ${f1(cy - rr * c)}L${f1(cx + r * s)} ${f1(cy - r * c)}z" fill="${col}"/><g transform="translate(${cx} ${y + (x.h2 ? 178 : 146)}) scale(3.7)">${P.simbolo(x.p, scuro)}</g></g>`;
     testi.push({ a, y: y + 74, t: x.h, f: "600 " + (x.h2 || x.h.length > 5 ? 34 : 38), c: t }); if (x.h2) testi.push({ a, y: y + 116, t: x.h2, f: "700 44", c: t });
-    testi.push({ a, y: x.h2 ? cy - r - 18 : cy - r - 34, t: x.v, f: "700 50", c: t }); if (x.v2) testi.push({ a, y: y + 270, t: x.v2, f: "700 42", c: "#0B4EA2" });
+    testi.push({ a, y: x.h2 ? cy - r - 18 : cy - r - 34, t: x.v, f: "700 50", c: t }); if (x.v2) testi.push({ a, y: y + 270, t: x.v2, f: "700 42", c: "#0A4FC4" });
   });
   return { svg: `${st}${fo}<circle cx="${cx}" cy="${cy}" r="36" fill="${perno}"/>`, testi };
 }
 function arte(p) {
-  const G = [[100, 960], [250, 1000], [400, 950], [560, 940], [60, 1130], [1010, 1230], [190, 1130], [760, 800], [890, 740], [1030, 690], [960, 850], [1040, 560], [930, 520]], nubi = nuvola(960, 1000, 2.7, "#9FB6C8") + nuvola(850, 1085, 2.7, "#E3ECF3");
+  const G = [[100, 960], [250, 1000], [400, 950], [560, 940], [60, 1130], [1010, 1230], [190, 1130], [760, 800], [890, 740], [1030, 690], [960, 850], [1040, 560], [930, 520]], nubi = nuvola(960, 1000, 2.7, "#98C1EC") + nuvola(850, 1085, 2.7, "#E8F3FF");
   const acqua = p.fiocchi ? `<path d="${G.map(([x, y]) => `M${x} ${y}v.1`).join("")}" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round" stroke-opacity=".8" fill="none"/>` : p.gocce ? `<path d="${G.map(([x, y]) => `M${x} ${y}l-30 84`).join("")}" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-opacity=".5" fill="none"/>` : "";
   if (p.sole && !p.nube) return `<circle cx="850" cy="1070" r="236" fill="${GIALLO}"/>`;
-  if (p.sole) return `<circle cx="960" cy="930" r="170" fill="${GIALLO}"/>${nuvola(850, 1085, 2.7, "#E3ECF3")}${acqua}`;
+  if (p.sole) return `<circle cx="960" cy="930" r="170" fill="${GIALLO}"/>${nuvola(850, 1085, 2.7, "#E8F3FF")}${acqua}`;
   return nubi + acqua;
 }
 const LEGENDA = [["1", 0], ["5", 1], ["10", 2], ["20 mm", 3]];
@@ -65,13 +65,13 @@ async function storia(tipo, data, d, conDetto) {
       punti += `<circle cx="${f1(a)}" cy="${f1(b)}" r="8" fill="${INK}"/>`; testi.push({ x: a + (fine ? -18 : 18), y: b + 12, t: n, f: "600 34", c: INK, al: fine ? "right" : "left", alone: 8 }); }
     testi.push({ x: px + (dx ? 34 : -34), y: py + 15, t: nm, f: "700 44", c: INK, al: dx ? "left" : "right", alone: 10 });
     const ly = (conDetto ? 762 : 572); LEGENDA.forEach(([t, i]) => testi.push({ x: 700 + i * 80, y: ly + 98, t, f: "600 30", c: INK }));
-    return { bg: "#1767C0", testi, titolo: `Dove ${P.nevoso(d.codice) && d.codice !== "pioggia-neve" ? "nevica" : "piove"} ${quando}`, detto: detto(d, tipo),
-      svg: `${raggi(540, 1545)}<clipPath id="f"><path d="M0 ${752 + dy}L1080 ${712 + dy}V${1712 + dy}L0 ${1752 + dy}z"/></clipPath><g clip-path="url(#f)"><path d="M0 0H1080V1920H0z" fill="#CFE0EE"/><g transform="translate(${TX} ${TY}) scale(${K / 10})"><path d="${geo.terra}" fill="#FFFFFF"/>${F.map((x, i) => (x ? `<path d="${x === "*" ? "M0 0h3900v3500h-3900z" : x}" fill="${P.BLUP[i]}"/>` : "")).join("")}<path d="${geo.regioni}" fill="none" stroke="#6E879E" stroke-opacity=".5" stroke-width="5"/><path d="${geo.terra}" fill="none" stroke="#3E5A75" stroke-width="8"/></g></g>${punti}<circle cx="${f1(px)}" cy="${f1(py)}" r="20" fill="${ROSSO}" stroke="#FFFFFF" stroke-width="7"/>
+    return { bg: "#0868E6", testi, titolo: `Dove ${P.nevoso(d.codice) && d.codice !== "pioggia-neve" ? "nevica" : "piove"} ${quando}`, detto: detto(d, tipo),
+      svg: `${raggi(540, 1545)}<clipPath id="f"><path d="M0 ${752 + dy}L1080 ${712 + dy}V${1712 + dy}L0 ${1752 + dy}z"/></clipPath><g clip-path="url(#f)"><path d="M0 0H1080V1920H0z" fill="#C6E0FA"/><g transform="translate(${TX} ${TY}) scale(${K / 10})"><path d="${geo.terra}" fill="#FFFFFF"/>${F.map((x, i) => (x ? `<path d="${x === "*" ? "M0 0h3900v3500h-3900z" : x}" fill="${P.BLUP[i]}"/>` : "")).join("")}<path d="${geo.regioni}" fill="none" stroke="#5C86B4" stroke-opacity=".5" stroke-width="5"/><path d="${geo.terra}" fill="none" stroke="#2C5C96" stroke-width="8"/></g></g>${punti}<circle cx="${f1(px)}" cy="${f1(py)}" r="20" fill="${ROSSO}" stroke="#FFFFFF" stroke-width="7"/>
         <path d="M672 ${ly}H1080V${ly + 118}H672z" fill="#FFFFFF"/>${P.BLUP.map((c, i) => `<path d="M${700 + i * 80} ${ly + 20 + (i % 2 ? 9 : 0)}L${780 + i * 80} ${ly + 20 + (i % 2 ? 0 : 9)}V${ly + 20 + (i % 2 ? 35 : 44)}L${700 + i * 80} ${ly + 20 + (i % 2 ? 44 : 35)}z" fill="${c}"/>`).join("")}` };
   }
   if (tipo === "settimana") {
-    const oggi = romeDate(), G = P.giorni(data).filter((x) => x.max != null).slice(0, 8), L0 = G[0].data === oggi && G.length > 7 ? G.slice(1) : G.slice(0, 7), natale = L0.some((x) => x.data.endsWith("12-25")), bg = natale ? "#B80F2A" : "#1767C0", su = natale ? L0.findIndex((x) => x.data.endsWith("12-25")) : -1, primo = su >= 0 ? L0[su] : L0[0];
-    const V = ventaglio(L0.map((x, i) => ({ h: cap(fCorto.format(dateObj(x.data)).slice(0, 3)), h2: String(dateObj(x.data).getUTCDate()), v: gradi(x.max), v2: (x.pioggia?.p ?? 0) >= 40 && P.stato(x) === "aperto" ? `${Math.round(x.pioggia.p)}%` : "", p: P.pezzi(P.iconaGiorno(x), false), bg: i === su ? GIALLO : natale ? (i % 2 ? "#F6D9DD" : "#FFFFFF") : i % 2 ? "#CFE1F5" : "#FFFFFF" })), L0.length >= 7 ? 22.4 : 25, su, natale ? GIALLO : ROSSO, 215);
+    const oggi = romeDate(), G = P.giorni(data).filter((x) => x.max != null).slice(0, 8), L0 = G[0].data === oggi && G.length > 7 ? G.slice(1) : G.slice(0, 7), natale = L0.some((x) => x.data.endsWith("12-25")), bg = natale ? "#B80F2A" : "#0868E6", su = natale ? L0.findIndex((x) => x.data.endsWith("12-25")) : -1, primo = su >= 0 ? L0[su] : L0[0];
+    const V = ventaglio(L0.map((x, i) => ({ h: cap(fCorto.format(dateObj(x.data)).slice(0, 3)), h2: String(dateObj(x.data).getUTCDate()), v: gradi(x.max), v2: (x.pioggia?.p ?? 0) >= 40 && P.stato(x) === "aperto" ? `${Math.round(x.pioggia.p)}%` : "", p: P.pezzi(P.iconaGiorno(x), false), bg: i === su ? GIALLO : natale ? (i % 2 ? "#F6D9DD" : "#FFFFFF") : i % 2 ? "#C2DEFF" : "#FFFFFF" })), L0.length >= 7 ? 22.4 : 25, su, natale ? GIALLO : ROSSO, 215);
     return { bg, svg: raggi(540, 1545) + V.svg, pieghe: V.testi, testi, titolo: su >= 0 ? `${luogo}, ${fLungo.format(dateObj(primo.data))}` : `${luogo}, i prossimi giorni`, max: su >= 0 ? primo.max : null, min: su >= 0 ? primo.min : null, grande: su >= 0 ? null : luogo, detto: detto(primo, tipo) };
   }
   const L = P.fasceGiorno(d, false), p = P.pezzi(P.iconaGiorno(d), false), su = L.length ? (Math.max(...L.map((x) => x.mm)) >= 0.3 ? L.findIndex((x) => x.mm === Math.max(...L.map((y) => y.mm))) : Math.max(0, L.findIndex((x) => x.da >= P.istante(d.data, 12)))) : -1;

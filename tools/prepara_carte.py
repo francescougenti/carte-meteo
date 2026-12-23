@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from meteo import carte, forme  # noqa: E402
 
-MARE = "#DCE6EF"
+MARE = "#DDEBF7"
 # id, gruppo, nome, riga sotto, unità, nome del valore, linee sopra
 CARTE = [
     ("z500", "Pressione", "Geopotenziale 500 hPa", "a circa 5.500 m, con la pressione", "dam", "Z 500", "mslp"),
@@ -38,6 +38,22 @@ PIENE = {"z500", "mslp", "t850", "t500", "t2m", "thetae850", "zero", "pwat"}  # 
 SCARTO = dict(z500=2, mslp=2, t850=1, thetae850=3, t500=1, t2m=1, prec6=2, preccum=5, pwat=2, tcc=20, rh700=15, zero=200, wind10=5, jet250=15)
 
 hx = lambda s: [int(s[i:i + 2], 16) for i in (1, 3, 5)]  # noqa: E731
+
+
+def vivo(c, quanto=1.24):
+    """Lo stesso colore con la stessa luce, ma più acceso (nello spazio OKLab, senza uscire dai colori dello schermo)."""
+    lin = [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in (v / 255 for v in hx(c))]
+    r, g, b = lin
+    L, M, S = (x ** (1 / 3) for x in (.4122214708 * r + .5363325363 * g + .0514459929 * b, .2119034982 * r + .6806995451 * g + .1073969566 * b, .0883024619 * r + .2817188376 * g + .6299787005 * b))
+    lu, a0, b0 = .2104542553 * L + .7936177850 * M - .0040720468 * S, 1.9779984951 * L - 2.4285922050 * M + .4505937099 * S, .0259040371 * L + .7827717662 * M - .8086757660 * S
+    for k in range(24):
+        q = 1 + (quanto - 1) * (1 - k / 24)
+        a, bb = a0 * q, b0 * q
+        L, M, S = (lu + .3963377774 * a + .2158037573 * bb) ** 3, (lu - .1055613458 * a - .0638541728 * bb) ** 3, (lu - .0894841775 * a - 1.2914855480 * bb) ** 3
+        out = (4.0767416621 * L - 3.3077115913 * M + .2309699292 * S, -1.2684380046 * L + 2.6097574011 * M - .3413193965 * S, -.0041960863 * L - .7034186147 * M + 1.7076147010 * S)
+        if all(-.002 <= x <= 1.002 for x in out):
+            return "#%02X%02X%02X" % tuple(round(255 * (12.92 * x if x <= .0031308 else 1.055 * x ** (1 / 2.4) - .055)) for x in (min(1, max(0, x)) for x in out))
+    return c
 
 
 def scala(st, v):
@@ -86,7 +102,7 @@ def main():
     elenco = []
     for cid, gruppo, nome, sotto, unita, valore, linee in CARTE:
         liv = carte.LIVELLI[cid]
-        elenco.append(dict(id=cid, gruppo=gruppo, nome=nome, sotto=sotto, unita=unita, valore=valore, linee=linee, liv=liv, scala=carte.scala(liv), col=COLORI[cid](liv),
+        elenco.append(dict(id=cid, gruppo=gruppo, nome=nome, sotto=sotto, unita=unita, valore=valore, linee=linee, liv=liv, scala=carte.scala(liv), col=[c if c in (MARE, "#FFFFFF") else vivo(c) for c in COLORI[cid](liv)],
                            pieno=cid in PIENE, scarto=SCARTO.get(cid)))
     aree = {}
     for aid, a in carte.AREE.items():
