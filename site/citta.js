@@ -1023,7 +1023,11 @@ function misura(data) {
   // se le centraline vicine non sono d'accordo si dice, invece di fare una media che non esiste
   if (near.length >= 2 && Math.max(...ts) - Math.min(...ts) > 2.5) return { t: null, scarto: [Math.min(...ts), Math.max(...ts)], n: near.length };
   const ora = Math.max(...near.map(({ s }) => Date.parse(s.ora.replace("Z", ":00Z"))));
-  return { t: med(ts), min: med(near.map(({ s }) => adj(s, s.tmin))), max: med(near.map(({ s }) => adj(s, s.tmax))), pioggia: med(near.map(({ s }) => s.pioggia_oggi)),
+  const estremo = (k) => {  // come estremo() in meteo/citta.py: prima le centraline entro 5 km, e solo se vanno d'accordo
+    for (const max of [5, 99]) { const g = near.filter(({ s, d }) => d <= max && s[k] != null).map(({ s }) => adj(s, s[k])); if (g.length && Math.max(...g) - Math.min(...g) <= 3) return med(g); }
+    return null;
+  }, lo = estremo("tmin"), hi = estremo("tmax"), due = lo != null && hi != null;
+  return { t: med(ts), min: due ? lo : null, max: due ? hi : null, pioggia: med(near.map(({ s }) => s.pioggia_oggi)),
     umidita: med(near.map(({ s }) => s.umidita)), n: near.length, nome: stationTitle(near[0].s.nome), ora: fClock.format(new Date(ora)), fa: (Date.now() - ora) / 6e4 };
 }
 /** "Altri dettagli" di un giorno: perché, ora per ora, montagna, scenari e storia della previsione. */

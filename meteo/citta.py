@@ -612,8 +612,18 @@ def load_obs(public, now):
     return dict(rows=rows, F=F, tree=cKDTree(xyz))
 
 
+def estremo(valori):
+    """Massima o minima già misurata, da [(distanza, valore)]: valgono le centraline entro 5 km, poi tutte, ma solo se vanno
+    d'accordo. Nelle notti serene una conca a 10 km può segnare 5 gradi meno del paese in collina."""
+    for km in (5, NOW_KM):
+        g = [v for d, v in valori if d <= km]
+        if g and max(g) - min(g) <= 3:
+            return float(np.median(g))
+    return None
+
+
 def obs_near(place, obs):
-    """Mediana delle centraline vicine riportata alla quota del luogo: (t, tmin, tmax, n, distanza minima) o None."""
+    """Misure delle centraline vicine riportate alla quota del luogo: (t, tmin, tmax, n, distanza minima) o None."""
     F, rows = obs["F"], obs["rows"]
     la, lo = math.radians(place["lat"]), math.radians(place["lon"])
     p = [math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)]
@@ -627,12 +637,12 @@ def obs_near(place, obs):
             continue
         dz = 0 if alt is None or za is None else alt - za
         ts.append(r[F["t"]] - 0.0065 * dz)
-        if r[F["tmin"]] is not None and r[F["tmax"]] is not None:
-            lows.append(r[F["tmin"]] - 0.0065 * dz)
-            highs.append(r[F["tmax"]] - 0.0065 * dz)
         dists.append(math.dist(p, [math.cos(math.radians(r[F["lat"]])) * math.cos(math.radians(r[F["lon"]])),
                                    math.cos(math.radians(r[F["lat"]])) * math.sin(math.radians(r[F["lon"]])),
                                    math.sin(math.radians(r[F["lat"]]))]) * 6371.0)
+        if r[F["tmin"]] is not None and r[F["tmax"]] is not None:
+            lows.append((dists[-1], r[F["tmin"]] - 0.0065 * dz))
+            highs.append((dists[-1], r[F["tmax"]] - 0.0065 * dz))
     if not ts:
         return None
     # basta una centralina solo se è vicinissima; con più centraline devono essere d'accordo
@@ -640,8 +650,7 @@ def obs_near(place, obs):
         return None
     if len(ts) >= 2 and max(ts) - min(ts) > 2.5:
         return None
-    return (float(np.median(ts)), float(np.median(lows)) if lows else None,
-            float(np.median(highs)) if highs else None, len(ts), min(dists))
+    return float(np.median(ts)), estremo(lows), estremo(highs), len(ts), min(dists)
 
 
 def nowcast(place, days, obs, now):
