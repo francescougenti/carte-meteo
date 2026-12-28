@@ -1,1 +1,1 @@
-python3 -u sonda/minima.py
+python3 -u sonda/radar_ora.py
