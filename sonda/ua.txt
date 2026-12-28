@@ -1,0 +1,1 @@
+carte-meteo/1.0 (generatore di carte meteo)
