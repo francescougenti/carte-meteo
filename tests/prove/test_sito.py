@@ -227,6 +227,21 @@ class Sito(unittest.TestCase):
             self.assertEqual(self.page(h).locator('a[href*="windy.com"]').count(), 0)
 
     # ---------- radar ----------
+    def test_radar_ora_vecchia(self):
+        """Il servizio risponde con una copia di due settimane fa: la pagina usa l'ora di adesso, a meno che il radar sia fermo davvero."""
+        for fermo in (False, True):
+            p = self.page("#giorni/ostuni")
+            p.wait_for_selector(".nastro")
+            ora = p.evaluate("Date.now()")
+            p.context.route("**/findLastProductByType**", lambda r: r.fulfill(json=dict(lastProducts=[dict(productType="SRI", time=ora - 14 * 864e5)]), headers={"Access-Control-Allow-Origin": "*"}))
+            if fermo:
+                p.context.route("**/data/stato.json**", lambda r: r.fulfill(json=dict(fonti=[dict(id="radar", ultimo="2026-01-05T03:00:00Z")])))
+            p.evaluate("location.hash = '#radar/ostuni'")
+            p.wait_for_function("/\\d/.test(document.querySelector('#rTime')?.textContent || '')")
+            testo = p.inner_text("#rTime")
+            self.assertEqual("fermo" in testo, fermo, testo)
+            self.assertEqual(self.errors, [])
+
     def test_radar_e_centraline(self):
         p = self.page("#radar/ostuni", DESK)
         p.wait_for_selector("#rPlay")

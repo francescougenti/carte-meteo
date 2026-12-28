@@ -15,6 +15,7 @@ const R = { map: null, layers: [], times: [], k: 0, timer: null, poll: null, roo
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fTime = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+const fGiorno = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 const isoMin = (t) => new Date(t).toISOString().slice(0, 16) + ":00.000Z";
 const dark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark"
   : matchMedia("(prefers-color-scheme: dark)").matches);
@@ -36,13 +37,20 @@ function loadLeaflet() {
 }
 
 /** Ora dell'ultima immagine pubblicata; se il servizio non risponde, circa dieci minuti fa. */
+/** L'ora dell'ultima immagine. Alcune copie del servizio restano ferme per giorni e danno un'ora vecchia: allora vale il
+    controllo delle immagini fatto da Ventaglio (data/stato.json), e se il radar va si usa l'ora stimata. */
 async function latest() {
+  const now = Date.now();
+  let t = 0;
   try {
     const r = await fetch(API, { cache: "no-store" });
-    const t = Number((await r.json()).lastProducts?.[0]?.time);
-    if (t > 0) return t;
+    t = Number((await r.json()).lastProducts?.[0]?.time) || 0;
   } catch (e) { /* si stima */ }
-  const now = Date.now();
+  if (now - t < 40 * 6e4) return t;
+  try {
+    const s = await (await fetch(`data/stato.json?t=${Math.floor(now / 3e5)}`)).json(), last = Date.parse(s.fonti.find((f) => f.id === "radar").ultimo);
+    if (now - last > 3 * 36e5) return Math.max(t, last);  // fermo davvero: si mostra l'ultima ora buona, con la data
+  } catch (e) { /* si stima */ }
   return now - (now % 3e5) - 10 * 6e4;
 }
 
@@ -133,7 +141,7 @@ function show(k) {
   if (!slide) return;
   slide.value = k;
   slide.setAttribute("aria-valuetext", `ore ${fTime.format(new Date(R.times[k]))}`);
-  out.textContent = `Ore ${fTime.format(new Date(R.times[k]))}`;
+  out.textContent = Date.now() - R.times[k] > 5 * 36e5 ? `Radar fermo, ${fGiorno.format(new Date(R.times[k]))}` : `Ore ${fTime.format(new Date(R.times[k]))}`;
   R.root.querySelector("#rPrima").textContent = fTime.format(new Date(R.times[0]));
   const w = 280 / FRAMES;
   R.root.querySelector("#rTempi").innerHTML = R.times.map((_, i) => { const a = i % 2 ? 0 : 8, b = 8 - a; return `<path d="M${(i * w).toFixed(1)} ${a}L${((i + 1) * w).toFixed(1)} ${b}V${48 + b}L${(i * w).toFixed(1)} ${48 + a}z" fill="${i === k ? "#FFC400" : i % 2 ? "#FFFFFF" : "#C2DEFF"}"/>`; }).join("");

@@ -3,7 +3,8 @@
     python3 -m meteo.sentinella --url https://utente.github.io/carte-meteo --repo utente/carte-meteo
 
 Gira a ogni controllo (circa ogni mezz'ora) e usa solo la libreria standard. C'è al massimo una segnalazione aperta:
-si aggiorna quando si ferma qualcos'altro e si chiude da sola quando tutto riparte, così le email sono poche.
+si aggiorna quando si ferma qualcos'altro e si chiude da sola quando tutto riparte. Per la stessa fonte se ne apre al massimo
+una ogni 24 ore: una fonte che va e viene non deve riempire la posta.
 """
 import argparse
 import datetime as dt
@@ -18,6 +19,7 @@ from .sources import http_get, log, now_utc
 API = os.environ.get("GITHUB_API_URL") or "https://api.github.com"
 LABEL = "dati-fermi"
 SITE_HOURS = 24  # il sito stesso non si aggiorna
+QUIET_HOURS = 24  # dopo una segnalazione, silenzio sulla stessa fonte
 EFFECT = {
     "ecmwf-ens": "Le carte e le probabilità degli scenari restano vecchie.", "gefs": "Le carte e le probabilità degli scenari restano vecchie.",
     "centraline": "Mancano le misure vicine e la correzione di oggi.", "radar": "Il radar mostra immagini vecchie.",
@@ -67,13 +69,22 @@ class GitHub:
             return json.loads(r.read() or b"null")
 
 
-def sync(gh, bad, owner):
+def marked(issue):
+    m = re.search(r"<!-- fermi: ([^ ]*) -->", issue.get("body") or "")
+    return set(m.group(1).split(",")) if m else set()
+
+
+def sync(gh, bad, owner, now=None):
     """Porta la segnalazione su GitHub in pari con le fonti ferme. Restituisce che cosa ha fatto."""
     found = [i for i in gh.call("GET", f"/issues?state=open&labels={LABEL}&per_page=10") if "pull_request" not in i]
     issue = found[0] if found else None
     if issue is None:
         if not bad:
             return "tutto a posto"
+        recent = gh.call("GET", f"/issues?state=closed&labels={LABEL}&per_page=30&sort=created&direction=desc")
+        told = set().union(*(marked(i) for i in recent if age(i["created_at"], now or now_utc()) < QUIET_HOURS))
+        if {b[0] for b in bad} <= told:
+            return "già avvisato nelle ultime 24 ore"
         gh.call("POST", "/issues", dict(title=title(bad), body=text(bad), labels=[LABEL], assignees=[owner]))
         return "aperta"
     n = issue["number"]
@@ -81,8 +92,7 @@ def sync(gh, bad, owner):
         gh.call("POST", f"/issues/{n}/comments", dict(body="Tutti i dati sono di nuovo aggiornati. Chiudo la segnalazione."))
         gh.call("PATCH", f"/issues/{n}", dict(state="closed", state_reason="completed"))
         return "chiusa"
-    m = re.search(r"<!-- fermi: ([^ ]*) -->", issue.get("body") or "")
-    known = set(m.group(1).split(",")) if m else set()
+    known = marked(issue)
     now_ = {b[0] for b in bad}
     if now_ == known:
         return "già segnalata"
@@ -110,7 +120,7 @@ def main(argv=None):
         return 0
     bad = stopped(state, now)
     log("Sentinella: " + (title(bad) if bad else f"{len(state['fonti'])} fonti aggiornate"))
-    log("Segnalazione: " + sync(GitHub(a.repo, token), bad, a.repo.split("/")[0]))
+    log("Segnalazione: " + sync(GitHub(a.repo, token), bad, a.repo.split("/")[0], now))
     return 0
 
 

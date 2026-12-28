@@ -13,7 +13,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
-os.environ["METEO_RADAR_API"] = "http://127.0.0.1:9/"  # nessuna rete nelle prove
+os.environ["METEO_RADAR_API"] = os.environ["METEO_RADAR_WMS"] = "http://127.0.0.1:9/"  # nessuna rete nelle prove
 UTC = dt.timezone.utc
 
 

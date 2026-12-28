@@ -22,18 +22,20 @@ class Finto:
 
     def call(self, method, path, body=None):
         if method == "GET":
-            return [self.issue] if self.issue and self.issue["state"] == "open" else []
+            return [self.issue] if self.issue and f"state={self.issue['state']}&" in path else []
         self.calls.append((method, path.split("?")[0], body))
         if method == "POST" and path == "/issues":
-            self.issue = dict(number=7, state="open", **body)
+            self.issue = dict(number=7, state="open", created_at=NOW.strftime("%Y-%m-%dT%H:%M:%SZ"), **body)
         elif method == "PATCH":
             self.issue.update(body)
 
 
 class Sentinella(unittest.TestCase):
+    ora = NOW
+
     def step(self, gh, **hours):
         gh.calls.clear()
-        return T.sync(gh, T.stopped(state(**hours), NOW), "francesco")
+        return T.sync(gh, T.stopped(state(**hours), NOW), "francesco", self.ora)
 
     def test_storia_completa(self):
         gh = Finto()
@@ -51,6 +53,18 @@ class Sentinella(unittest.TestCase):
         self.assertEqual(self.step(gh), "chiusa")
         self.assertEqual(gh.issue["state"], "closed")
         self.assertEqual(self.step(gh), "tutto a posto")
+
+    def test_fonte_che_va_e_viene(self):
+        """La stessa fonte che si ferma e riparte di continuo avvisa una volta al giorno; una fonte diversa avvisa subito."""
+        gh = Finto()
+        self.assertEqual(self.step(gh, radar=300), "aperta")
+        self.assertEqual(self.step(gh), "chiusa")
+        self.assertEqual(self.step(gh, radar=300), "già avvisato nelle ultime 24 ore")
+        self.assertEqual(gh.calls, [])
+        self.ora = NOW + dt.timedelta(hours=25)
+        self.assertEqual(self.step(gh, radar=300), "aperta")
+        self.assertEqual(self.step(gh), "chiusa")
+        self.assertEqual(self.step(gh, radar=300, gfs=30), "aperta")
 
     def test_sito_fermo(self):
         self.assertEqual([b[0] for b in T.stopped(state(sito=30, gfs=40), NOW)], ["sito"])
