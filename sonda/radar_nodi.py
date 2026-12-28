@@ -1,23 +1,60 @@
-import urllib.request as u,json,time,datetime as dt,socket,hashlib,math
-B="https://radar-api.protezionecivile.it/findLastProductByType?type=SRI"
-f=lambda ms: dt.datetime.fromtimestamp(ms/1000,dt.timezone.utc).strftime("%m-%d %H:%M")
-def chiedi(url,h={}):
+import datetime as dt, io, json, math, os, urllib.request
+UA="carte-meteo/1.0 (generatore di carte meteo)"
+RADAR="https://radar-api.protezionecivile.it/findLastProductByType?type=SRI"
+RADAR_IMG="https://radar-geowebcache.protezionecivile.it/service/wms"
+now_utc=lambda: dt.datetime.now(dt.timezone.utc)
+def iso(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def radar_announced():
+    """L'ora dell'ultima immagine secondo il servizio della Protezione Civile."""
+    req = urllib.request.Request(RADAR, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        ms = json.load(r)["lastProducts"][0]["time"]
+    return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc)
+
+
+def radar_image(t):
+    """Vero se per quell'ora c'è l'immagine sull'Italia centrale: dove il radar vede c'è sempre un velo, anche senza pioggia;
+    un'ora che non esiste dà un'immagine tutta trasparente."""
+    from PIL import Image
+    z, x, y, r = 5, 17, 11, 6378137 * math.pi
+    s = 2 * r / 2 ** z
+    box = ",".join(str(v) for v in (-r + x * s, r - (y + 1) * s, -r + (x + 1) * s, r - y * s))
+    req = urllib.request.Request(f"{RADAR_IMG}?service=WMS&request=GetMap&layers=radar%3Asri&styles=&format=image%2Fpng&transparent=true"
+                                 f"&version=1.1.1&tiled=true&time={t:%Y-%m-%dT%H:%M}:00.000Z&width=256&height=256&srs=EPSG%3A3857&bbox={box}",
+                                 headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return Image.open(io.BytesIO(r.read())).convert("RGBA").getextrema()[3][1] > 0
+
+
+def radar_time(now=None):
+    """L'ora dell'ultima immagine del radar. Alcune copie del servizio, soprattutto negli Stati Uniti dove girano gli
+    aggiornamenti, restano ferme per giorni e danno un'ora vecchia: in quel caso si guarda se le immagini recenti ci sono."""
+    now = now or now_utc()
+    said = err = None
     try:
-        r=u.urlopen(u.Request(url,headers={"User-Agent":"carte-meteo/1.0",**h}),timeout=20); b=r.read(); d=json.loads(b).get("lastProducts") or []; return [f(x["time"]) for x in d],r.headers.get("Date"),r.headers.get("x-amz-apigw-id"),r.headers.get("akamai-grn")
-    except Exception as e: return repr(e)[:120]
-try: print("dove",u.urlopen("https://ipinfo.io/json",timeout=10).read().decode().replace("\n"," ")[:200])
-except Exception as e: print("dove",e)
-print("ora",dt.datetime.now(dt.timezone.utc).strftime("%m-%d %H:%M"),"ip",sorted({a[4][0] for a in socket.getaddrinfo("radar-api.protezionecivile.it",443)}))
-print("semplice",chiedi(B)); print("con numero",chiedi(B+"&_=%d"%time.time())); print("no-cache",chiedi(B,{"Cache-Control":"no-cache","Pragma":"no-cache"})); print("semplice 2",chiedi(B))
-print("VMI",chiedi(B.replace("SRI","VMI"))); 
-for p in ("existsProduct?type=SRI&time=%d"%((int(time.time())//300-3)*300000),): 
-    try: print(p,u.urlopen(u.Request("https://radar-api.protezionecivile.it/"+p,headers={"User-Agent":"x"}),timeout=20).read()[:200])
-    except Exception as e: print(p,repr(e)[:100])
-R=6378137*math.pi
-def img(t):
-    z,x,y=5,17,11; s=2*R/2**z; b=(-R+x*s,R-(y+1)*s,-R+(x+1)*s,R-y*s); iso=time.strftime("%Y-%m-%dT%H:%M:00.000Z",time.gmtime(t))
-    try:
-        d=u.urlopen(u.Request("https://radar-geowebcache.protezionecivile.it/service/wms?service=WMS&request=GetMap&layers=radar%3Asri&styles=&format=image%2Fpng&transparent=true&version=1.1.1&tiled=true&time="+iso+"&width=256&height=256&srs=EPSG%3A3857&bbox="+",".join(map(str,b)),headers={"User-Agent":"Mozilla/5.0"}),timeout=40).read(); return iso[11:16],len(d),hashlib.md5(d).hexdigest()[:8]
-    except Exception as e: return iso[11:16],repr(e)[:80]
-n=int(time.time())//300*300
-print("immagini",[img(n-k*300) for k in (0,1,2,3,4,8)])
+        said = radar_announced()
+        if now - said < dt.timedelta(hours=1):
+            return iso(said)
+    except Exception as e:
+        err = e
+    last = now.replace(minute=now.minute // 5 * 5, second=0, microsecond=0)
+    for m in (10, 15, 20, 30, 45, 60):
+        try:
+            if radar_image(last - dt.timedelta(minutes=m)):
+                return iso(last - dt.timedelta(minutes=m))
+        except Exception as e:
+            err = e
+    if said is None:
+        raise err
+    return iso(said)
+
+
+
+n=now_utc(); print("ora",n.strftime("%m-%d %H:%M"))
+try: print("servizio",radar_announced())
+except Exception as e: print("servizio",repr(e))
+print("immagini",[(m,radar_image(n.replace(minute=n.minute//5*5,second=0,microsecond=0)-dt.timedelta(minutes=m))) for m in (-1440,0,10,30)])
+print("risultato",radar_time())
