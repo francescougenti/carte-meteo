@@ -1,1 +1,1 @@
-python3 -u sonda/domini2.py
+python3 -u sonda/dominio_ora.py
